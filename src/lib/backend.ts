@@ -629,3 +629,29 @@ export async function uploadAvatarImage(dataUrl: string): Promise<string> {
   if (upload.error) throw new Error(`Avatar se nepodařilo nahrát. ${NET}`);
   return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 }
+
+export type SpotPreview = { photo: string | null; rating: number | null; ratings: number };
+
+/** Pro seznam hřišť: poslední fotka a průměrné hodnocení (jedním dotazem pro víc hřišť). */
+export async function loadSpotPreviews(spotIds: string[]): Promise<Record<string, SpotPreview>> {
+  const out: Record<string, SpotPreview> = {};
+  if (!supabase || spotIds.length === 0) return out;
+  const [photos, ratings] = await Promise.all([
+    supabase.from('photos').select('spot_id, path, created_at').in('spot_id', spotIds).order('created_at', { ascending: false }).limit(200),
+    supabase.from('ratings').select('spot_id, stars').in('spot_id', spotIds).limit(2000),
+  ]);
+  for (const id of spotIds) out[id] = { photo: null, rating: null, ratings: 0 };
+  for (const p of photos.data ?? []) {
+    const o = out[p.spot_id];
+    if (o && !o.photo) o.photo = supabase.storage.from(PHOTO_BUCKET).getPublicUrl(p.path).data.publicUrl;
+  }
+  const sums: Record<string, number> = {};
+  for (const r of ratings.data ?? []) {
+    const o = out[r.spot_id];
+    if (!o) continue;
+    o.ratings++;
+    sums[r.spot_id] = (sums[r.spot_id] ?? 0) + r.stars;
+  }
+  for (const id of spotIds) if (out[id].ratings) out[id].rating = sums[id] / out[id].ratings;
+  return out;
+}

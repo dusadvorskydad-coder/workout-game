@@ -4,6 +4,7 @@ import { formatDistance, formatWalk } from '../lib/geo';
 import { colors, radius, shadow } from '../theme';
 import type { Spot } from '../types';
 import { Button, Icon } from './ui';
+import SpotThumb from './SpotThumb';
 
 type Props = {
   spot: Spot;
@@ -38,6 +39,7 @@ export default function SpotCard({ spot, distance, label, visited, onOpen, onSho
     <View style={styles.card}>
       <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Detail hřiště ${spot.name}`}>
         <View style={styles.top}>
+          <SpotThumb lat={spot.lat} lon={spot.lon} width={76} height={76} meters={55} style={{ borderRadius: 14 }} label={false} />
           <View style={{ flex: 1 }}>
             {label && <Text style={styles.label}>{label}</Text>}
             <Text style={styles.name} numberOfLines={1}>
@@ -94,7 +96,7 @@ export default function SpotCard({ spot, distance, label, visited, onOpen, onSho
 
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border, ...shadow },
-  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   label: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 2 },
   name: { color: colors.text, fontSize: 19, fontWeight: '900' },
   place: { color: colors.muted, fontSize: 13, marginTop: 2 },

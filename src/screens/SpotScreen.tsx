@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Header from '../components/Header';
-import SpotPreview from '../components/SpotPreview';
+import SpotThumb from '../components/SpotThumb';
 import { placeLine } from '../components/SpotCard';
 import { Button, Card, Chip, ErrorText, Icon, Muted, SectionTitle, Stars } from '../components/ui';
 import { challengesFor } from '../data/challenges';
@@ -116,6 +116,7 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
 
   const a = spot.amenities;
   const hero = photos[0];
+  const { width } = useWindowDimensions();
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -125,7 +126,7 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
           {hero ? (
             <Image source={{ uri: hero.url }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Fotka hřiště" />
           ) : (
-            <SpotPreview lat={spot.lat} lon={spot.lon} />
+            <SpotThumb lat={spot.lat} lon={spot.lon} width={width} height={260} meters={80} label={false} style={StyleSheet.absoluteFill} />
           )}
           <View style={[styles.heroShade, !hero && { backgroundColor: 'transparent', top: '50%', backgroundImage: 'linear-gradient(transparent, rgba(0,0,0,0.7))' } as any]} pointerEvents="none" />
           <View style={styles.heroText}>
@@ -321,7 +322,7 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
             >
               OpenStreetMap
             </Text>
-            . Chybí tu něco? Můžeš to tam doplnit.
+            . Letecký snímek: © ČÚZK. Chybí tu něco? Můžeš to doplnit v OpenStreetMap.
           </Text>
         </View>
       </ScrollView>

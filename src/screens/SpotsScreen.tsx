@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmenityIcons } from '../components/SpotCard';
+import SpotThumb from '../components/SpotThumb';
+import { equipmentInfo } from '../data/exercises';
+import { loadSpotPreviews, type SpotPreview } from '../lib/backend';
 import { Icon, Muted } from '../components/ui';
 import { distanceM, formatDistance, formatWalk } from '../lib/geo';
 import { SPOTS, useApp } from '../state';
@@ -18,6 +21,7 @@ export default function SpotsScreen() {
   const [query, setQuery] = useState('');
   const [city, setCity] = useState<string | null>(null);
   const pos = app.location.coords;
+  const [previews, setPreviews] = useState<Record<string, SpotPreview>>({});
 
   const cities: City[] = useMemo(() => {
     const map = new Map<string, Spot[]>();
@@ -43,12 +47,22 @@ export default function SpotsScreen() {
   const matchingSpots = q.length >= 3 ? SPOTS.filter((s) => norm(s.name).includes(q)).slice(0, 20) : [];
 
   const cityData = cities.find((c) => c.name === shownCity);
+  // Bez vybraného města: všechna hřiště do 10 km podle vzdálenosti (napříč obcemi).
+  const nearMode = city == null && app.byDistance != null;
   const citySpots = useMemo(() => {
+    if (nearMode) return app.byDistance!.filter((x) => x.d <= 10000).slice(0, 40);
     if (!cityData) return [];
     return cityData.spots
       .map((s) => ({ spot: s, d: pos ? distanceM(pos, s) : null }))
       .sort((a, b) => (a.d != null && b.d != null ? a.d - b.d : a.spot.name.localeCompare(b.spot.name, 'cs')));
-  }, [cityData, app.byDistance]);
+  }, [cityData, app.byDistance, nearMode]);
+
+  // Načtení fotek a hodnocení pro zobrazená hřiště.
+  const shownIds = [...citySpots.map((x) => x.spot.id), ...matchingSpots.map((x) => x.id)].filter((id) => !(id in previews)).join(',');
+  useEffect(() => {
+    if (!shownIds) return;
+    loadSpotPreviews(shownIds.split(',')).then((p) => setPreviews((prev) => ({ ...prev, ...p }))).catch(() => {});
+  }, [shownIds]);
 
   const otherCities = cities.filter((c) => c.name !== shownCity).slice(0, 12);
 
@@ -81,18 +95,19 @@ export default function SpotsScreen() {
             <CityRow key={c.name} city={c} onPress={() => { setCity(c.name); setQuery(''); }} />
           ))}
           {matchingSpots.map((s) => (
-            <SpotRow key={s.id} spot={s} d={pos ? distanceM(pos, s) : null} visited={app.visitedIds.has(s.id)} onPress={() => app.push({ name: 'spot', spotId: s.id })} />
+            <SpotRow key={s.id} spot={s} preview={previews[s.id]} d={pos ? distanceM(pos, s) : null} visited={app.visitedIds.has(s.id)} onPress={() => app.push({ name: 'spot', spotId: s.id })} />
           ))}
           {matchingCities.length === 0 && matchingSpots.length === 0 && <Muted style={{ marginTop: 16 }}>Nic jsme nenašli.</Muted>}
+          <AddMissing onPress={() => app.push({ name: 'addSpot' })} />
         </View>
       ) : (
         shownCity && (
           <View style={styles.cityHead}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.cityLabel}>{city && city !== homeCity ? 'Vybrané město' : 'Ve tvém okolí'}</Text>
-              <Text style={styles.cityName}>{shownCity}</Text>
+              <Text style={styles.cityLabel}>{city ? 'Vybrané město' : 'Ve tvém okolí'}</Text>
+              <Text style={styles.cityName}>{nearMode ? `Do 10 km · ${citySpots.length} hřišť` : shownCity}</Text>
             </View>
-            {city && city !== homeCity && homeCity && (
+            {city && pos && (
               <Pressable onPress={() => setCity(null)} style={styles.backHome} accessibilityRole="button">
                 <Icon name="crosshairs-gps" size={16} color={colors.accent} />
                 <Text style={styles.backHomeText}>Moje okolí</Text>
@@ -113,11 +128,12 @@ export default function SpotsScreen() {
       keyExtractor={(x) => x.spot.id}
       ListHeaderComponent={header}
       renderItem={({ item }) => (
-        <SpotRow spot={item.spot} d={item.d} visited={app.visitedIds.has(item.spot.id)} onPress={() => app.push({ name: 'spot', spotId: item.spot.id })} />
+        <SpotRow spot={item.spot} preview={previews[item.spot.id]} d={item.d} visited={app.visitedIds.has(item.spot.id)} onPress={() => app.push({ name: 'spot', spotId: item.spot.id })} />
       )}
       ListFooterComponent={
         q ? undefined : (
           <View>
+            <AddMissing onPress={() => app.push({ name: 'addSpot' })} />
             <Text style={styles.section}>{pos ? 'Další města poblíž' : 'Města s nejvíc hřišti'}</Text>
             {otherCities.map((c) => (
               <CityRow key={c.name} city={c} onPress={() => setCity(c.name)} />
@@ -126,6 +142,19 @@ export default function SpotsScreen() {
         )
       }
     />
+  );
+}
+
+function AddMissing({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.addMissing} accessibilityRole="button">
+      <Icon name="map-marker-plus" size={22} color={colors.accent} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.rowTitle}>Chybí tu nějaké hřiště?</Text>
+        <Text style={styles.rowSub}>Přidej ho na leteckém snímku, zvládneš to i z domova.</Text>
+      </View>
+      <Icon name="chevron-right" size={22} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -147,22 +176,49 @@ function CityRow({ city, onPress }: { city: City; onPress: () => void }) {
   );
 }
 
-function SpotRow({ spot, d, visited, onPress }: { spot: Spot; d: number | null; visited: boolean; onPress: () => void }) {
+function SpotRow({ spot, preview, d, visited, onPress }: { spot: Spot; preview?: SpotPreview; d: number | null; visited: boolean; onPress: () => void }) {
+  const kinds = [...new Map(spot.equipment.map((k) => [equipmentInfo(k).label, equipmentInfo(k)])).values()];
   return (
-    <Pressable onPress={onPress} style={styles.row} accessibilityRole="button" accessibilityLabel={`Hřiště ${spot.name}`}>
-      <View style={[styles.spotIcon, visited && { borderColor: colors.gold }]}>
-        <Icon name={visited ? 'check-decagram' : 'arm-flex'} size={20} color={visited ? colors.gold : colors.accent} />
+    <Pressable onPress={onPress} style={styles.spotRow} accessibilityRole="button" accessibilityLabel={`Hřiště ${spot.name}`}>
+      <View>
+        <SpotThumb lat={spot.lat} lon={spot.lon} width={96} height={96} meters={60} photo={preview?.photo} style={styles.thumb} />
+        {visited && (
+          <View style={styles.visited}>
+            <Icon name="check-decagram" size={16} color={colors.gold} />
+          </View>
+        )}
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, gap: 3 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {spot.name}
         </Text>
         <Text style={styles.rowSub} numberOfLines={1}>
-          {d != null ? `${formatDistance(d)} · ${formatWalk(d)} · ` : ''}
-          {spot.stationCount} {spot.stationCount === 1 ? 'prvek' : spot.stationCount < 5 ? 'prvky' : 'prvků'}
+          {d != null ? `${formatDistance(d)} · ${formatWalk(d)}` : spot.city}
         </Text>
+        <View style={styles.kinds}>
+          {kinds.length > 0 ? (
+            kinds.slice(0, 6).map((k) => (
+              <View key={k.label} style={styles.kind} accessibilityLabel={k.label}>
+                <Icon name={k.icon} size={14} color={colors.accent} />
+              </View>
+            ))
+          ) : (
+            <Text style={styles.rowSub}>
+              {spot.stationCount} {spot.stationCount === 1 ? 'prvek' : spot.stationCount < 5 ? 'prvky' : 'prvků'}
+            </Text>
+          )}
+          {kinds.length > 0 && <Text style={styles.kindText} numberOfLines={1}>{kinds.slice(0, 2).map((k) => k.label).join(', ')}{kinds.length > 2 ? '…' : ''}</Text>}
+        </View>
+        <View style={styles.kinds}>
+          {preview?.rating != null && (
+            <Text style={styles.rating}>
+              ★ {preview.rating.toFixed(1).replace('.', ',')} <Text style={styles.rowSub}>({preview.ratings})</Text>
+            </Text>
+          )}
+          <AmenityIcons spot={spot} size={14} />
+          {spot.addedByUser && <Text style={styles.userAdded}>přidal hráč</Text>}
+        </View>
       </View>
-      <AmenityIcons spot={spot} size={14} />
     </Pressable>
   );
 }
@@ -192,6 +248,15 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   rowSub: { color: colors.muted, fontSize: 13, marginTop: 2 },
   cityIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  addMissing: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginTop: 14, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.accent },
+  spotRow: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border, alignItems: 'center' },
+  thumb: { borderRadius: 14 },
+  visited: { position: 'absolute', top: 4, left: 4, backgroundColor: colors.bg, borderRadius: 10, padding: 2 },
+  kinds: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  kind: { width: 22, height: 22, borderRadius: 6, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  kindText: { color: colors.muted, fontSize: 12, marginLeft: 2, flexShrink: 1 },
+  rating: { color: colors.gold, fontWeight: '800', fontSize: 13, marginRight: 4 },
+  userAdded: { color: colors.gold, fontSize: 11, fontWeight: '700' },
   spotIcon: {
     width: 40,
     height: 40,

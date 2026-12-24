@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Header from '../components/Header';
+import PickLocation from '../components/PickLocation';
 import { Button, Card, Chip, ErrorText, Icon, Muted } from '../components/ui';
 import { EQUIPMENT } from '../data/exercises';
 import { addUserSpot } from '../lib/backend';
@@ -10,13 +11,23 @@ import { colors, radius } from '../theme';
 
 // Jedno tlačítko pro každý druh nářadí (bez duplicitních názvů).
 const KINDS = Object.entries(EQUIPMENT).filter(([key], i, all) => all.findIndex(([, v]) => v.label === EQUIPMENT[key].label) === i);
-const MAX_ACCURACY = 50;
 
 export default function AddSpotScreen() {
   const app = useApp();
-  const pos = app.location.coords;
-  const accuracy = pos?.accuracyM ?? null;
-  const nearest = app.byDistance?.[0] ?? null;
+  const gps = app.location.coords;
+  // Místo hřiště: zaměřovač na leteckém snímku (výchozí je moje poloha, jinak střed Nymburka).
+  const [pos, setPos] = useState<{ lat: number; lon: number } | null>(gps ? { lat: gps.lat, lon: gps.lon } : null);
+  const start = useState(() => (gps ? { lat: gps.lat, lon: gps.lon } : { lat: 50.1857, lon: 15.0413 }))[0];
+  const [flyTo, setFlyTo] = useState<{ lat: number; lon: number; key: number } | null>(null);
+  const nearest = useMemo(() => {
+    if (!pos) return null;
+    let best: { spot: (typeof app.spots)[number]; d: number } | null = null;
+    for (const s of app.spots) {
+      const d = distanceM(pos, s);
+      if (!best || d < best.d) best = { spot: s, d };
+    }
+    return best;
+  }, [pos, app.spots]);
   const [name, setName] = useState('');
   const [equipment, setEquipment] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -25,7 +36,6 @@ export default function AddSpotScreen() {
 
   const tooClose = nearest != null && nearest.d < 60;
   const city = nearest && nearest.d < 8000 ? nearest.spot.city : null;
-  const accurate = accuracy == null || accuracy <= MAX_ACCURACY;
   const toggle = (k: string) => setEquipment((e) => (e.includes(k) ? e.filter((x) => x !== k) : [...e, k]));
 
   const save = async () => {
@@ -49,27 +59,18 @@ export default function AddSpotScreen() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Header title="Přidat hřiště" onBack={app.back} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Muted>Chybí ti v mapě workoutové hřiště? Postav se doprostřed něj a zadej ho. Uvidí ho hned všichni hráči.</Muted>
+        <Muted>Chybí ti v mapě workoutové hřiště? Najdi ho na leteckém snímku, dej na něj zaměřovač a vyplň, co tam je. Uvidí ho hned všichni hráči.</Muted>
 
-        <Card style={styles.where}>
-          <Icon name={pos && accurate ? 'crosshairs-gps' : 'crosshairs-question'} size={24} color={pos && accurate ? colors.accent : colors.gold} />
-          <View style={{ flex: 1 }}>
-            {pos ? (
-              <>
-                <Text style={styles.whereTitle}>
-                  {pos.lat.toFixed(5)}, {pos.lon.toFixed(5)}
-                </Text>
-                <Muted>
-                  {accuracy != null ? `Přesnost ±${Math.round(accuracy)} m` : 'Tvoje poloha'}
-                  {city ? ` · ${city}` : ''}
-                </Muted>
-              </>
-            ) : (
-              <Text style={styles.whereTitle}>Čekám na polohu… povol ji v prohlížeči.</Text>
-            )}
-          </View>
-        </Card>
-        {!accurate && <Muted style={{ color: colors.gold }}>Poloha je zatím nepřesná. Počkej chvilku venku pod širým nebem.</Muted>}
+        <PickLocation initial={start} onChange={setPos} height={300} flyTo={flyTo} />
+        <View style={styles.row}>
+          {gps && <Chip label="Moje poloha" icon="crosshairs-gps" onPress={() => setFlyTo({ lat: gps.lat, lon: gps.lon, key: Date.now() })} />}
+          {pos && (
+            <Muted style={{ fontSize: 12, alignSelf: 'center' }}>
+              {pos.lat.toFixed(5)}, {pos.lon.toFixed(5)}
+              {city ? ` · ${city}` : ''}
+            </Muted>
+          )}
+        </View>
         {tooClose && nearest && (
           <Muted style={{ color: colors.gold }}>
             Do {formatDistance(nearest.d)} už je {nearest.spot.name}. Není to stejné hřiště?
