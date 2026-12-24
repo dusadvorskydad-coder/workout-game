@@ -21,4 +21,8 @@ export type GameMapProps = {
   routeLine?: [number, number][];
   /** Poloměr okruhu kolem hráče v metrech (vykreslí kružnici). */
   rangeM?: number;
+  /** Živý režim: mapa stojí na hráči, nejde posouvat ani zoomovat, jen otáčet tažením. */
+  locked?: boolean;
+  /** Natočení mapy (stupně od severu), když se změní. */
+  onBearingChange?: (bearing: number) => void;
 };

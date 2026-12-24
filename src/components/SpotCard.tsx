@@ -88,7 +88,7 @@ export default function SpotCard({ spot, distance, label, visited, onOpen, onSho
       </Pressable>
       <View style={styles.buttons}>
         <Button title="Detail hřiště" icon="arrow-right" onPress={onOpen} small style={{ flex: 1 }} />
-        {onShow && <Button title="Na mapě" icon="map-marker" variant="secondary" onPress={onShow} small />}
+        {onShow && <Button title="Navigovat" icon="navigation-variant" variant="secondary" onPress={onShow} small />}
       </View>
     </View>
   );

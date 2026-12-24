@@ -10,6 +10,8 @@ import { gameStyle } from './mapStyle';
 
 const FOLLOW_ZOOM = 16.5;
 const FOLLOW_PITCH = 55;
+/** Pevné přiblížení v živém režimu: vidíš okolí zhruba na pár set metrů. */
+const LOCK_ZOOM = 16.6;
 
 const CSS = `
 .gm-player{position:relative;width:64px;height:64px;pointer-events:none}
@@ -81,8 +83,9 @@ export default function GameMap(props: GameMapProps) {
       container: el,
       style: gameStyle,
       center: [p.initialCenter.lon, p.initialCenter.lat],
-      zoom: p.position ? FOLLOW_ZOOM : 12,
-      pitch: p.position ? FOLLOW_PITCH : 0,
+      zoom: p.locked ? LOCK_ZOOM : p.position ? FOLLOW_ZOOM : 12,
+      pitch: p.locked || p.position ? FOLLOW_PITCH : 0,
+      ...(p.locked ? { minZoom: LOCK_ZOOM, maxZoom: LOCK_ZOOM } : {}),
       maxPitch: 70,
       attributionControl: false,
       fadeDuration: 0,
@@ -100,8 +103,31 @@ export default function GameMap(props: GameMapProps) {
     const stopFollow = (e: { originalEvent?: unknown }) => {
       if (e.originalEvent && latest.current.follow) latest.current.onFollowChange(false);
     };
-    map.on('dragstart', stopFollow);
-    map.on('rotatestart', stopFollow);
+    map.on('rotate', () => latest.current.onBearingChange?.(map.getBearing()));
+    if (p.locked) {
+      // Živý režim: žádné posouvání ani zoom. Tažení prstem do strany otáčí mapou.
+      map.dragPan.disable();
+      map.scrollZoom.disable();
+      map.boxZoom.disable();
+      map.doubleClickZoom.disable();
+      map.keyboard.disable();
+      map.touchPitch.disable();
+      map.dragRotate.disable();
+      let lastX: number | null = null;
+      const canvas = map.getCanvasContainer();
+      canvas.style.touchAction = 'none';
+      canvas.addEventListener('pointerdown', (e) => (lastX = e.clientX));
+      window.addEventListener('pointermove', (e) => {
+        if (lastX == null) return;
+        const dx = e.clientX - lastX;
+        lastX = e.clientX;
+        if (latest.current.heading == null) map.setBearing(map.getBearing() - dx * 0.35);
+      });
+      window.addEventListener('pointerup', () => (lastX = null));
+    } else {
+      map.on('dragstart', stopFollow);
+      map.on('rotatestart', stopFollow);
+    }
 
     map.on('load', () => {
       const line = (coords: [number, number][] = []) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords } });
@@ -325,15 +351,15 @@ export default function GameMap(props: GameMapProps) {
   // Sledování hráče.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !props.follow || !props.position) return;
+    if (!map || !(props.follow || props.locked) || !props.position) return;
     map.easeTo({
       center: [props.position.lon, props.position.lat],
-      zoom: map.getZoom() < FOLLOW_ZOOM - 1 ? FOLLOW_ZOOM : map.getZoom(),
+      zoom: props.locked ? LOCK_ZOOM : map.getZoom() < FOLLOW_ZOOM - 1 ? FOLLOW_ZOOM : map.getZoom(),
       pitch: FOLLOW_PITCH,
       bearing: props.heading ?? map.getBearing(),
       duration: 700,
     });
-  }, [props.follow, props.position, props.heading]);
+  }, [props.follow, props.locked, props.position, props.heading]);
 
   useEffect(() => {
     const map = mapRef.current;

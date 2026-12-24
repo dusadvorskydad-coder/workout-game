@@ -35,6 +35,9 @@ export default function GameMap(props: GameMapProps) {
         longitudeDelta: 0.12,
       }}
       onPanDrag={() => props.follow && props.onFollowChange(false)}
+      scrollEnabled={!props.locked}
+      zoomEnabled={!props.locked}
+      pitchEnabled={!props.locked}
       onPress={() => props.onSelect(null)}
     >
       {props.position && props.rangeM ? (

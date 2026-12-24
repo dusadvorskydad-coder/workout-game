@@ -62,3 +62,11 @@ export function isApple(): boolean {
   if (Platform.OS !== 'web' || typeof navigator === 'undefined') return false;
   return /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 }
+
+/** Směr z bodu a do bodu b ve stupních od severu (0–360). */
+export function bearingDeg(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const r = Math.PI / 180;
+  const y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  return ((Math.atan2(y, x) / r) + 360) % 360;
+}

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AvatarView from '../components/AvatarView';
 import GameMap from '../components/GameMap';
 import SpotCard from '../components/SpotCard';
 import { Icon, ProgressBar } from '../components/ui';
-import { distanceM } from '../lib/geo';
+import { bearingDeg, distanceM, formatDistance, isApple, openNavigation } from '../lib/geo';
 import { SPOTS_BY_ID, useApp } from '../state';
 import { colors, radius, shadow, alpha } from '../theme';
 
@@ -17,10 +17,19 @@ const NEARBY_M = 3000;
 export default function MapScreen() {
   const app = useApp();
   const insets = useSafeAreaInsets();
-  const [follow, setFollow] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [flyTo, setFlyTo] = useState<{ lat: number; lon: number; key: number } | null>(null);
   const pos = app.location.coords;
+  const [mapBearing, setMapBearing] = useState(0);
+  const { width: W, height: H } = useWindowDimensions();
+  // Šipky k nejbližším hřištím mimo obrazovku (dál než ~250 m).
+  const pointers = useMemo(() => {
+    if (!pos || !app.byDistance) return [];
+    const bearing = app.compass.heading ?? mapBearing;
+    return app.byDistance
+      .filter((x) => x.d > 250)
+      .slice(0, 3)
+      .map((x) => ({ ...x, angle: ((bearingDeg(pos, x.spot) - bearing) * Math.PI) / 180 }));
+  }, [app.byDistance, mapBearing, app.compass.heading]);
 
   const nearest = app.byDistance?.[0] ?? null;
   const selected = selectedId ? SPOTS_BY_ID.get(selectedId) ?? null : null;
@@ -37,10 +46,6 @@ export default function MapScreen() {
     if (app.questsReady && !app.difficulty && app.stack.length === 0) app.push({ name: 'quests' });
   }, [app.questsReady]);
 
-  const recenter = () => {
-    if (app.compass.needsPermission) app.compass.enable();
-    if (pos) setFollow(true);
-  };
 
   return (
     <View style={styles.root}>
@@ -50,15 +55,16 @@ export default function MapScreen() {
         position={pos}
         heading={app.compass.heading}
         avatar={app.avatar}
-        follow={follow && pos != null}
-        onFollowChange={setFollow}
+        locked
+        follow={pos != null}
+        onFollowChange={() => {}}
         selectedId={selectedId}
         visitedIds={app.visitedIds}
         onSelect={(id) => {
           setSelectedId(id);
-          if (id) setFollow(false);
         }}
-        flyTo={flyTo}
+        flyTo={null}
+        onBearingChange={setMapBearing}
         rangeM={NEARBY_M}
       />
 
@@ -97,28 +103,43 @@ export default function MapScreen() {
         </Pressable>
       </View>
 
+      {/* Šipky k hřištím mimo obrazovku */}
+      {pointers.map((p) => {
+        // Bod na elipse kolem hráče (střed mapy), mimo horní lištu a spodní kartu.
+        const cx = W / 2;
+        const cy = H * 0.42;
+        const rx = W / 2 - 70;
+        const ry = H * 0.2;
+        const x = cx + Math.sin(p.angle) * rx;
+        const y = cy - Math.cos(p.angle) * ry;
+        return (
+          <Pressable
+            key={p.spot.id}
+            onPress={() => setSelectedId(p.spot.id)}
+            style={[styles.pointer, { left: x - 60, top: y - 22 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${p.spot.name}, ${formatDistance(p.d)}`}
+          >
+            <View style={[styles.arrow, { transform: [{ rotate: `${p.angle}rad` }] }]}>
+              <Icon name="navigation" size={18} color={colors.accentText} />
+            </View>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.pointerDist}>{formatDistance(p.d)}</Text>
+              <Text style={styles.pointerName} numberOfLines={1}>
+                {p.spot.name}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+
       {/* Tlačítka vpravo */}
       <View style={[styles.side, { top: insets.top + 80 }]}>
-        <Pressable
-          onPress={recenter}
-          style={[styles.round, follow && pos && styles.roundActive]}
-          accessibilityRole="button"
-          accessibilityLabel={app.compass.needsPermission ? 'Zapnout kompas a sledovat mě' : 'Sledovat mou polohu'}
-        >
-          <Icon name={app.compass.heading != null ? 'compass' : 'crosshairs-gps'} size={24} color={follow && pos ? colors.accentText : colors.text} />
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            setFollow(false);
-            setSelectedId(null);
-            setFlyTo({ ...CZ_CENTER, key: Date.now() });
-          }}
-          style={styles.round}
-          accessibilityRole="button"
-          accessibilityLabel="Celá Česká republika"
-        >
-          <Icon name="map-outline" size={22} />
-        </Pressable>
+        {app.compass.needsPermission && (
+          <Pressable onPress={app.compass.enable} style={styles.round} accessibilityRole="button" accessibilityLabel="Zapnout kompas, mapa se bude otáčet podle tebe">
+            <Icon name="compass-outline" size={24} />
+          </Pressable>
+        )}
         <Pressable onPress={() => app.push({ name: 'addSpot' })} style={styles.round} accessibilityRole="button" accessibilityLabel="Přidat hřiště">
           <Icon name="map-marker-plus" size={22} color={colors.accent} />
         </Pressable>
@@ -145,11 +166,7 @@ export default function MapScreen() {
             label={selected ? undefined : nearbyCount > 1 ? `Nejbližší hřiště · ${nearbyCount} do 3 km` : 'Nejbližší hřiště'}
             visited={app.visitedIds.has(cardSpot.id)}
             onOpen={() => app.push({ name: 'spot', spotId: cardSpot.id })}
-            onShow={() => {
-              setFollow(false);
-              setSelectedId(cardSpot.id);
-              setFlyTo({ lat: cardSpot.lat, lon: cardSpot.lon, key: Date.now() });
-            }}
+            onShow={() => openNavigation(isApple() ? 'apple' : 'mapy', cardSpot)}
             onClose={selected ? () => setSelectedId(null) : undefined}
           />
         )}
@@ -159,6 +176,22 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
+  pointer: {
+    position: 'absolute',
+    width: 120,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    padding: 5,
+    paddingRight: 8,
+    borderRadius: 22,
+    backgroundColor: alpha(colors.card, 0.9),
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  arrow: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  pointerDist: { color: colors.text, fontWeight: '900', fontSize: 13 },
+  pointerName: { color: colors.muted, fontSize: 10 },
   questPill: {
     flexDirection: 'row',
     alignItems: 'center',
