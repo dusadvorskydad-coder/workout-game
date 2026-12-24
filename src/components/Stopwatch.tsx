@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatTime } from '../lib/results';
+import { formatTime } from '../lib/season';
 import { colors } from '../theme';
 
 type Props = {

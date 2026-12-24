@@ -1,127 +1,172 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { CHALLENGES } from './src/data/challenges';
-import spotsData from './src/data/spots.json';
-import { addResult, loadNickname, loadResults, saveNickname } from './src/lib/results';
-import { useLocation } from './src/lib/useLocation';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from './src/components/ui';
+import { AppProvider, useApp, type Route, type Tab } from './src/state';
+import AccountScreen from './src/screens/AccountScreen';
+import AddSpotScreen from './src/screens/AddSpotScreen';
+import AvatarScreen from './src/screens/AvatarScreen';
 import ChallengeScreen from './src/screens/ChallengeScreen';
+import ChatScreen from './src/screens/ChatScreen';
+import ClientsScreen, { ClientScreen } from './src/screens/ClientsScreen';
+import CoachScreen from './src/screens/CoachScreen';
+import ExerciseScreen from './src/screens/ExerciseScreen';
+import IntakeScreen from './src/screens/IntakeScreen';
 import MapScreen from './src/screens/MapScreen';
+import NewChallengeScreen from './src/screens/NewChallengeScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
+import QuestsScreen from './src/screens/QuestsScreen';
+import RunScreen from './src/screens/RunScreen';
 import SpotScreen from './src/screens/SpotScreen';
-import { colors } from './src/theme';
-import type { Result, Spot } from './src/types';
+import SpotsScreen from './src/screens/SpotsScreen';
+import { colors, alpha } from './src/theme';
 
-const SPOTS: Spot[] = spotsData;
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'map', label: 'Mapa', icon: 'map-marker-radius' },
+  { id: 'spots', label: 'Hřiště', icon: 'format-list-bulleted' },
+  { id: 'run', label: 'Běh', icon: 'run-fast' },
+  { id: 'coach', label: 'Trenér', icon: 'whistle' },
+  { id: 'profile', label: 'Profil', icon: 'account-circle' },
+];
 
-type Route =
-  | { name: 'map' }
-  | { name: 'spot'; spotId: string }
-  | { name: 'challenge'; spotId: string; challengeId: string };
+function RouteScreen({ route }: { route: Route }) {
+  switch (route.name) {
+    case 'spot':
+      return <SpotScreen key={route.spotId} spotId={route.spotId} />;
+    case 'challenge':
+      return <ChallengeScreen spotId={route.spotId} challengeId={route.challengeId} />;
+    case 'exercise':
+      return <ExerciseScreen exerciseId={route.exerciseId} />;
+    case 'avatar':
+      return <AvatarScreen />;
+    case 'account':
+      return <AccountScreen />;
+    case 'intake':
+      return <IntakeScreen />;
+    case 'chat':
+      return <ChatScreen clientId={route.clientId} />;
+    case 'clients':
+      return <ClientsScreen />;
+    case 'client':
+      return <ClientScreen clientId={route.clientId} />;
+    case 'newChallenge':
+      return <NewChallengeScreen spotId={route.spotId} />;
+    case 'addSpot':
+      return <AddSpotScreen />;
+    case 'quests':
+      return <QuestsScreen />;
+  }
+}
 
-export default function App() {
-  const [route, setRoute] = useState<Route>({ name: 'map' });
-  const [results, setResults] = useState<Result[]>([]);
-  const [nickname, setNickname] = useState('');
-  const location = useLocation();
+function Shell() {
+  const app = useApp();
+  const insets = useSafeAreaInsets();
+  const top = app.stack[app.stack.length - 1];
 
   useEffect(() => {
-    loadNickname().then(setNickname).catch(() => {});
-  }, []);
-
-  // Výsledky se načtou znovu při každém přechodu mezi obrazovkami,
-  // aby byly vidět i čerstvé výsledky ostatních hráčů.
-  useEffect(() => {
-    let cancelled = false;
-    loadResults()
-      .then((loaded) => {
-        if (!cancelled) setResults(loaded);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [route]);
-
-  const goBack = useCallback(() => {
-    setRoute((current) =>
-      current.name === 'challenge' ? { name: 'spot', spotId: current.spotId } : { name: 'map' },
-    );
-  }, []);
-
-  // Tlačítko Zpět na Androidu.
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route.name === 'map') return false;
-      goBack();
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (app.stack.length === 0) return false;
+      app.back();
       return true;
     });
-    return () => subscription.remove();
-  }, [route.name, goBack]);
-
-  const changeNickname = (value: string) => {
-    setNickname(value);
-    saveNickname(value).catch(() => {});
-  };
-
-  const spot = route.name === 'map' ? undefined : SPOTS.find((s) => s.id === route.spotId);
-  const challenge =
-    route.name === 'challenge' ? CHALLENGES.find((c) => c.id === route.challengeId) : undefined;
-
-  let screen;
-  if (route.name === 'challenge' && spot && challenge) {
-    screen = (
-      <ChallengeScreen
-        key={`${spot.id}/${challenge.id}`}
-        spot={spot}
-        challenge={challenge}
-        results={results}
-        location={location}
-        nickname={nickname}
-        onNickname={changeNickname}
-        onBack={goBack}
-        onSave={async (value, verified) => {
-          const saved = await addResult({
-            spotId: spot.id,
-            challengeId: challenge.id,
-            nickname: nickname.trim(),
-            value,
-            verified,
-          });
-          setResults((all) => [...all, saved]);
-        }}
-      />
-    );
-  } else if (route.name !== 'map' && spot) {
-    screen = (
-      <SpotScreen
-        spot={spot}
-        results={results}
-        location={location}
-        onBack={goBack}
-        onChallenge={(challengeId) => setRoute({ name: 'challenge', spotId: spot.id, challengeId })}
-      />
-    );
-  } else {
-    screen = (
-      <MapScreen
-        spots={SPOTS}
-        location={location}
-        onSelect={(spotId) => setRoute({ name: 'spot', spotId })}
-      />
-    );
-  }
+    return () => sub.remove();
+  }, [app.stack.length]);
 
   return (
-    <SafeAreaProvider>
-      <View style={styles.root}>
-        <StatusBar style="light" />
-        {screen}
+    <View style={styles.root}>
+      <StatusBar style={colors.dark ? 'light' : 'dark'} />
+      <View style={{ flex: 1 }}>
+        {/* Záložky zůstávají připojené, aby mapa a běžící záznam běhu nepřišly o stav. */}
+        <View style={[styles.layer, app.tab !== 'map' && styles.hidden]}>
+          <MapScreen />
+        </View>
+        <View style={[styles.layer, app.tab !== 'run' && styles.hidden]}>
+          <RunScreen />
+        </View>
+        {app.tab === 'spots' && (
+          <View style={styles.layer}>
+            <SpotsScreen />
+          </View>
+        )}
+        {app.tab === 'coach' && (
+          <View style={styles.layer}>
+            <CoachScreen />
+          </View>
+        )}
+        {app.tab === 'profile' && (
+          <View style={styles.layer}>
+            <ProfileScreen />
+          </View>
+        )}
+        {top && (
+          <View style={[styles.layer, { backgroundColor: colors.bg, paddingTop: insets.top }]}>
+            <RouteScreen route={top} />
+          </View>
+        )}
       </View>
+
+      {!top && (
+        <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">
+          {TABS.map((t) => {
+            const active = app.tab === t.id;
+            return (
+              <Pressable key={t.id} onPress={() => app.goTab(t.id)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t.label}>
+                <View style={[styles.tabIcon, active && styles.tabIconActive]}>
+                  <Icon name={t.icon} size={22} color={active ? colors.accentText : colors.muted} />
+                </View>
+                <Text style={[styles.tabLabel, active && { color: colors.text }]}>{t.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      <View style={[styles.toasts, { top: insets.top + 70 }]} pointerEvents="none">
+        {app.toasts.map((t) => (
+          <View key={t.id} style={styles.toast} accessibilityLiveRegion="polite">
+            {t.icon && <Icon name={t.icon} size={20} color={colors.accent} />}
+            <Text style={styles.toastText}>{t.text}</Text>
+            {t.xp ? <Text style={styles.toastXp}>+{t.xp} XP</Text> : null}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppProvider>
+        <Shell />
+      </AppProvider>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  layer: { ...StyleSheet.absoluteFill },
+  hidden: { opacity: 0, pointerEvents: 'none', zIndex: -1 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 },
+  tab: { flex: 1, alignItems: 'center', gap: 2 },
+  tabIcon: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tabIconActive: { backgroundColor: colors.accent },
+  tabLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  toasts: { position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 8 },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: alpha(colors.cardAlt, 0.97),
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    maxWidth: 420,
+  },
+  toastText: { color: colors.text, fontWeight: '700', fontSize: 14, flexShrink: 1 },
+  toastXp: { color: colors.xp, fontWeight: '900' },
 });

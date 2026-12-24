@@ -1,4 +1,7 @@
-import type { Challenge, Exercise } from '../types';
+import type { Challenge } from '../types';
+
+const BAR = ['horizontal_bar', 'inclined_bar', 'monkey_bars', 'horizontal_ladder', 'wall_bars', 'rings'];
+const DIP = ['parallel_bars', 'rings'];
 
 export const CHALLENGES: Challenge[] = [
   {
@@ -13,6 +16,7 @@ export const CHALLENGES: Challenge[] = [
       'Jakmile se pustíš hrazdy, pokus končí.',
     ],
     exercises: ['pullup'],
+    needs: BAR,
   },
   {
     id: 'max-pushups',
@@ -26,6 +30,7 @@ export const CHALLENGES: Challenge[] = [
       'Položení kolen nebo odpočinek delší než 3 sekundy pokus ukončí.',
     ],
     exercises: ['pushup'],
+    needs: [],
   },
   {
     id: 'max-dips',
@@ -38,6 +43,7 @@ export const CHALLENGES: Challenge[] = [
       'Jakmile se dotkneš země, pokus končí.',
     ],
     exercises: ['dip'],
+    needs: DIP,
   },
   {
     id: 'dead-hang',
@@ -51,6 +57,20 @@ export const CHALLENGES: Challenge[] = [
       'Stopky zastav, jakmile se pustíš nebo se dotkneš země.',
     ],
     exercises: ['hang'],
+    needs: BAR,
+  },
+  {
+    id: 'plank',
+    name: 'Plank',
+    kind: 'time',
+    better: 'higher',
+    summary: 'Jak dlouho vydržíš v planku na předloktích.',
+    rules: [
+      'Opora o předloktí a špičky, tělo v jedné rovině.',
+      'Pokus končí, když se dotkneš země kolenem nebo se výrazně prohneš.',
+    ],
+    exercises: ['plank'],
+    needs: [],
   },
   {
     id: 'stovka',
@@ -64,78 +84,15 @@ export const CHALLENGES: Challenge[] = [
       'Stopky běží od prvního opakování do posledního, včetně odpočinku.',
     ],
     exercises: ['pullup', 'dip', 'pushup'],
+    needs: [],
   },
 ];
 
-export const EXERCISES: Exercise[] = [
-  {
-    id: 'pullup',
-    name: 'Shyb',
-    steps: [
-      'Chyť hrazdu nadhmatem o něco šířeji než na šířku ramen.',
-      'Zpevni břicho a stáhni lopatky dolů a k sobě.',
-      'Přitáhni se, dokud brada není nad hrazdou.',
-      'Kontrolovaně se spusť zpět do propnutých paží.',
-    ],
-    mistakes: ['Kopání nohama a houpání.', 'Poloviční rozsah bez propnutí paží.'],
-  },
-  {
-    id: 'pushup',
-    name: 'Klik',
-    steps: [
-      'Dlaně polož pod ramena, nohy u sebe.',
-      'Zpevni břicho a hýždě, tělo tvoří rovnou linii.',
-      'Spouštěj se s lokty zhruba 45° od těla.',
-      'Vytlač se zpět do propnutých paží.',
-    ],
-    mistakes: ['Prohnutá bedra.', 'Lokty vytočené do stran.'],
-  },
-  {
-    id: 'dip',
-    name: 'Dip na bradlech',
-    steps: [
-      'Vzepři se na bradlech s propnutými pažemi.',
-      'Mírně se předkloň a pokrč kolena.',
-      'Spouštěj se, dokud ramena nejsou pod úrovní loktů.',
-      'Vytlač se zpět nahoru.',
-    ],
-    mistakes: ['Ramena vytažená k uším.', 'Příliš malý rozsah pohybu.'],
-  },
-  {
-    id: 'hang',
-    name: 'Vis',
-    steps: [
-      'Chyť hrazdu nadhmatem na šířku ramen.',
-      'Palec obtoč kolem hrazdy.',
-      'Lehce stáhni lopatky, ať nevisíš jen na šlachách.',
-      'Dýchej klidně a nehoupej se.',
-    ],
-    mistakes: ['Zadržování dechu.', 'Úplně povolená ramena.'],
-  },
-];
-
-const EQUIPMENT_CS: Record<string, string> = {
-  horizontal_bar: 'hrazda',
-  parallel_bars: 'bradla',
-  'sit-up': 'lavice na sedy-lehy',
-  'push-up': 'madla na kliky',
-  monkey_bars: 'ručkovací žebřík',
-  inclined_ladder: 'šikmý žebřík',
-  inclined_bar: 'šikmá hrazda',
-  horizontal_ladder: 'vodorovný žebřík',
-  rings: 'kruhy',
-  wall_bars: 'ribstole',
-  stairs: 'schody',
-  balance_beam: 'kladina',
-  elliptical_trainer: 'eliptický trenažér',
-  exercise_bike: 'rotoped',
-  air_walker: 'chodítko',
-  rower: 'veslovací trenažér',
-  stepper: 'stepper',
-  twist: 'twister',
-  sign: 'informační tabule',
-};
-
-export function equipmentLabel(key: string): string {
-  return EQUIPMENT_CS[key] ?? key.replace(/_/g, ' ');
+/** Výzvy, které jdou na daném hřišti. Hřiště bez známého vybavení nabízí všechny. */
+export function challengesFor(equipment: string[]): Challenge[] {
+  if (equipment.length === 0) return CHALLENGES;
+  return CHALLENGES.filter((c) => {
+    if (c.id === 'stovka') return equipment.some((e) => BAR.includes(e)) && equipment.some((e) => DIP.includes(e));
+    return c.needs.length === 0 || c.needs.some((n) => equipment.includes(n));
+  });
 }

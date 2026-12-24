@@ -1,352 +1,187 @@
-import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import AvatarView from '../components/AvatarView';
 import Header from '../components/Header';
 import Stopwatch from '../components/Stopwatch';
-import { EXERCISES } from '../data/challenges';
-import { isOnline } from '../lib/backend';
+import { Button, Card, Chip, ErrorText, Icon, Muted, SectionTitle } from '../components/ui';
+import { CHALLENGES } from '../data/challenges';
+import { EXERCISES } from '../data/exercises';
+import { loadCustomChallenges, loadSpotResults, submitResult } from '../lib/backend';
+import { XP } from '../lib/game';
 import { isAtSpot } from '../lib/geo';
-import { formatValue, leaderboard, seasonLabel } from '../lib/results';
-import type { LocationState } from '../lib/useLocation';
-import { colors } from '../theme';
-import type { Challenge, Result, Spot } from '../types';
+import { daysLeftInSeason, formatValue, leaderboard, seasonLabel } from '../lib/season';
+import { SPOTS_BY_ID, useApp } from '../state';
+import { colors, radius } from '../theme';
+import type { Challenge, Result } from '../types';
 
-type Props = {
-  spot: Spot;
-  challenge: Challenge;
-  results: Result[];
-  location: LocationState;
-  nickname: string;
-  onNickname: (nickname: string) => void;
-  onSave: (value: number, verified: boolean) => Promise<void>;
-  onBack: () => void;
-};
-
-export default function ChallengeScreen({
-  spot,
-  challenge,
-  results,
-  location,
-  nickname,
-  onNickname,
-  onSave,
-  onBack,
-}: Props) {
-  const insets = useSafeAreaInsets();
-  const [openExercise, setOpenExercise] = useState<string | null>(null);
+export default function ChallengeScreen({ spotId, challengeId }: { spotId: string; challengeId: string }) {
+  const app = useApp();
+  const spot = SPOTS_BY_ID.get(spotId)!;
+  const [challenge, setChallenge] = useState<(Challenge & { creator?: string }) | null>(CHALLENGES.find((c) => c.id === challengeId) ?? null);
+  const [results, setResults] = useState<Result[]>([]);
   const [timeMs, setTimeMs] = useState<number | null>(null);
-  const [reps, setReps] = useState('');
+  const [reps, setReps] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [savedValue, setSavedValue] = useState<number | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  // Po uložení se stopky založí znovu, aby šel hned další pokus.
+  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!challenge) loadCustomChallenges(spotId).then((list) => setChallenge(list.find((c) => c.id === challengeId) ?? null));
+    loadSpotResults(spotId).then(setResults).catch(() => {});
+  }, [spotId, challengeId]);
+
+  if (!challenge) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <Header title="Výzva" onBack={app.back} />
+        <Muted style={{ padding: 16 }}>Načítám…</Muted>
+      </View>
+    );
+  }
 
   const now = new Date();
   const board = leaderboard(results, spot.id, challenge, now);
-  const here = isAtSpot(location.coords, spot);
-  const exercises = EXERCISES.filter((e) => challenge.exercises.includes(e.id));
-
-  const repsNumber = /^\d{1,4}$/.test(reps) ? Number(reps) : null;
-  const value = challenge.kind === 'time' ? timeMs : repsNumber;
-  const name = nickname.trim();
-  const canSave = value != null && value > 0 && name.length >= 2 && !saving;
-
-  const hint =
-    value == null || value <= 0
-      ? challenge.kind === 'time'
-        ? 'Změř čas stopkami.'
-        : 'Zadej počet opakování.'
-      : name.length < 2
-        ? 'Doplň přezdívku (aspoň 2 znaky).'
-        : here
-          ? 'Uloží se jako ověřené polohou.'
-          : 'Nejsi na hřišti, výsledek se uloží jako neověřený.';
+  const here = isAtSpot(app.location.coords, spot);
+  const value = challenge.kind === 'time' ? timeMs : reps;
+  const canSave = value != null && value > 0 && !saving;
 
   const save = async () => {
     if (!canSave || value == null) return;
     setSaving(true);
-    setSaveError(null);
+    setError(null);
     try {
-      await onSave(value, here);
-      setSavedValue(value);
+      const saved = await submitResult({ spotId: spot.id, challengeId: challenge.id, value, verified: here });
+      setResults((r) => [...r, saved]);
+      const rank = leaderboard([...results, saved], spot.id, challenge, now).findIndex((r) => r.id === saved.id);
+      app.toast(rank === 0 ? 'Jsi první v žebříčku!' : rank > 0 ? `Uloženo, jsi ${rank + 1}.` : 'Uloženo', {
+        xp: here ? XP.result : undefined,
+        icon: 'trophy',
+      });
+      setReps(0);
       setTimeMs(null);
-      setReps('');
-      setAttempt((n) => n + 1);
-    } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Výsledek se nepodařilo uložit.');
+      setAttempt((a) => a + 1);
+      app.refresh();
+    } catch (e: any) {
+      setError(e.message);
     } finally {
       setSaving(false);
     }
   };
 
-  const changeReps = (delta: number) => {
-    const next = Math.max(0, Math.min(9999, (repsNumber ?? 0) + delta));
-    setReps(next === 0 ? '' : String(next));
-    setSavedValue(null);
-  };
-
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <Header title={challenge.name} subtitle={spot.name} onBack={onBack} />
-      <ScrollView
-        contentContainerStyle={{ padding: 12, paddingBottom: insets.bottom + 24 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.card}>
-          <Text style={styles.label}>Pravidla</Text>
-          {challenge.rules.map((rule) => (
-            <View key={rule} style={styles.bulletRow}>
-              <Text style={styles.bullet}>•</Text>
-              <Text style={styles.bulletText}>{rule}</Text>
-            </View>
-          ))}
-        </View>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Header title={challenge.name} onBack={app.back} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+        <Muted>
+          {spot.name} · {challenge.summary}
+        </Muted>
+        {challenge.creator && <Chip label={`Výzva od člena ${challenge.creator}`} icon="account-star" color={colors.gold} />}
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Jak na to</Text>
-          {exercises.map((exercise) => {
-            const open = openExercise === exercise.id;
-            return (
-              <View key={exercise.id}>
-                <Pressable
-                  onPress={() => setOpenExercise(open ? null : exercise.id)}
-                  style={styles.exerciseHead}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: open }}
-                >
-                  <Text style={styles.exerciseName}>{exercise.name}</Text>
-                  <Text style={styles.exerciseToggle}>{open ? '−' : '+'}</Text>
+        <Card style={styles.attempt}>
+          {challenge.kind === 'time' ? (
+            <Stopwatch key={attempt} onChange={setTimeMs} />
+          ) : (
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.counterLabel}>Počet opakování</Text>
+              <View style={styles.counterRow}>
+                <Pressable onPress={() => setReps((r) => Math.max(0, r - 1))} style={styles.minus} accessibilityRole="button" accessibilityLabel="Ubrat">
+                  <Icon name="minus" size={28} />
                 </Pressable>
-                {open && (
-                  <View style={styles.exerciseBody}>
-                    {exercise.steps.map((step, i) => (
-                      <View key={step} style={styles.bulletRow}>
-                        <Text style={styles.stepNumber}>{i + 1}.</Text>
-                        <Text style={styles.bulletText}>{step}</Text>
-                      </View>
-                    ))}
-                    <Text style={styles.mistakesLabel}>Časté chyby</Text>
-                    {exercise.mistakes.map((mistake) => (
-                      <View key={mistake} style={styles.bulletRow}>
-                        <Text style={[styles.bullet, { color: colors.danger }]}>✕</Text>
-                        <Text style={styles.bulletText}>{mistake}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
+                <Pressable
+                  onPress={() => setReps((r) => Math.min(9999, r + 1))}
+                  style={styles.tap}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Přidat opakování, teď ${reps}`}
+                >
+                  <Text style={styles.tapValue}>{reps}</Text>
+                  <Text style={styles.tapHint}>klepni za každé</Text>
+                </Pressable>
+                <Pressable onPress={() => setReps((r) => Math.min(9999, r + 5))} style={styles.minus} accessibilityRole="button" accessibilityLabel="Přidat pět">
+                  <Text style={styles.plus5}>+5</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          <View style={[styles.verify, { borderColor: here ? colors.accent : colors.border }]}>
+            <Icon name={here ? 'map-marker-check' : 'map-marker-off'} size={18} color={here ? colors.accent : colors.muted} />
+            <Text style={styles.verifyText}>
+              {here ? `Jsi na hřišti: výsledek bude ověřený (+${XP.result} XP).` : 'Nejsi na hřišti: výsledek se uloží jako neověřený a bez bodů.'}
+            </Text>
+          </View>
+          <Button title="Uložit výsledek" icon="content-save" onPress={save} disabled={!canSave} loading={saving} style={{ marginTop: 14 }} />
+          <ErrorText>{error}</ErrorText>
+        </Card>
+
+        <SectionTitle right={<Muted>{daysLeftInSeason(now)} dní do konce</Muted>}>Žebříček · {seasonLabel(now)}</SectionTitle>
+        {board.length === 0 ? (
+          <Muted>Zatím tu nikdo nic nezapsal. Buď první a získej korunu!</Muted>
+        ) : (
+          board.slice(0, 20).map((r, i) => {
+            const me = r.userId === app.profile?.id;
+            return (
+              <View key={r.id} style={[styles.rank, me && { borderColor: colors.accent }]}>
+                <Text style={[styles.rankNo, i === 0 && { color: colors.gold }]}>{i === 0 ? '👑' : `${i + 1}.`}</Text>
+                {me && <AvatarView avatar={app.avatar} size={28} />}
+                <Text style={styles.rankName} numberOfLines={1}>
+                  {r.nickname}
+                  {me ? ' (ty)' : ''}
+                </Text>
+                {r.verified && <Icon name="check-decagram" size={16} color={colors.accent} />}
+                <Text style={styles.rankValue}>{formatValue(challenge, r.value)}</Text>
               </View>
             );
-          })}
-        </View>
+          })
+        )}
+        <Muted style={{ marginTop: 8, fontSize: 12 }}>Vítěz měsíce na každém hřišti dostane odměnu. Ověřené výsledky mají zelenou značku.</Muted>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>{challenge.kind === 'time' ? 'Tvůj pokus' : 'Stopky'}</Text>
-          <View style={{ marginTop: 6 }}>
-            <Stopwatch
-              key={attempt}
-              onChange={(ms) => {
-                if (challenge.kind === 'time') setTimeMs(ms);
-                if (ms == null) setSavedValue(null);
-              }}
-            />
-          </View>
-
-          {challenge.kind === 'reps' && (
-            <>
-              <Text style={[styles.label, { marginTop: 20 }]}>Počet opakování</Text>
-              <View style={styles.repsRow}>
-                <Pressable
-                  onPress={() => changeReps(-1)}
-                  style={styles.repsButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Ubrat opakování"
-                >
-                  <Text style={styles.repsButtonText}>−</Text>
-                </Pressable>
-                <TextInput
-                  value={reps}
-                  onChangeText={(text) => {
-                    setReps(text.replace(/\D/g, '').slice(0, 4));
-                    setSavedValue(null);
-                  }}
-                  keyboardType="number-pad"
-                  placeholder="0"
-                  placeholderTextColor={colors.muted}
-                  style={styles.repsInput}
-                  accessibilityLabel="Počet opakování"
-                />
-                <Pressable
-                  onPress={() => changeReps(1)}
-                  style={styles.repsButton}
-                  accessibilityRole="button"
-                  accessibilityLabel="Přidat opakování"
-                >
-                  <Text style={styles.repsButtonText}>+</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-
-          <Text style={[styles.label, { marginTop: 20 }]}>Přezdívka</Text>
-          <TextInput
-            value={nickname}
-            onChangeText={(text) => onNickname(text.slice(0, 20))}
-            placeholder="Jak ti máme říkat?"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="words"
-            autoCorrect={false}
-            style={styles.nickInput}
-            accessibilityLabel="Přezdívka"
-          />
-
-          <Pressable
-            onPress={save}
-            disabled={!canSave}
-            style={[styles.save, !canSave && styles.saveDisabled]}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSave }}
-          >
-            <Text style={[styles.saveText, !canSave && styles.saveTextDisabled]}>
-              {saving ? 'Ukládám…' : value != null && value > 0 ? `Uložit ${formatValue(challenge, value)}` : 'Uložit výsledek'}
+        <SectionTitle>Pravidla</SectionTitle>
+        <Card style={{ gap: 8 }}>
+          {challenge.rules.map((rule, i) => (
+            <Text key={i} style={styles.rule}>
+              • {rule}
             </Text>
-          </Pressable>
-          <Text style={[styles.hint, saveError != null && styles.hintError]}>
-            {saveError != null
-              ? saveError
-              : savedValue != null && value == null
-              ? `Uloženo: ${formatValue(challenge, savedValue)}. Můžeš zkusit další pokus.`
-              : hint}
-          </Text>
-        </View>
+          ))}
+        </Card>
 
-        <View style={styles.boardHead}>
-          <Text style={styles.heading}>Žebříček · {seasonLabel(now)}</Text>
-        </View>
-        <Text style={styles.boardNote}>
-          {isOnline
-            ? 'Společný žebříček všech hráčů. Každý je v něm se svým nejlepším výsledkem.'
-            : 'Ukládá se jen v tomto zařízení, společný žebříček není nastavený.'}
-        </Text>
-
-        {board.length === 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.empty}>Tady zatím nikdo necvičil. První místo je volné.</Text>
-          </View>
-        ) : (
-          board.map((result, index) => (
-            <View key={result.id} style={styles.boardRow}>
-              <Text style={[styles.rank, index === 0 && { color: colors.gold }]}>{index + 1}.</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.boardName} numberOfLines={1}>
-                  {result.nickname}
-                </Text>
-                <Text style={styles.boardMeta}>
-                  {new Date(result.at).toLocaleDateString('cs-CZ')}
-                  {result.verified ? ' · ověřeno polohou' : ' · neověřeno'}
-                </Text>
-              </View>
-              <Text style={styles.boardValue}>{formatValue(challenge, result.value)}</Text>
+        {challenge.exercises.length > 0 && (
+          <>
+            <SectionTitle>Technika</SectionTitle>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {challenge.exercises.map((id) => (
+                <Chip key={id} label={EXERCISES[id]?.name ?? id} icon="play-circle-outline" color={colors.accent} onPress={() => app.push({ name: 'exercise', exerciseId: id })} />
+              ))}
             </View>
-          ))
+          </>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  card: { backgroundColor: colors.card, borderRadius: 14, padding: 14, marginBottom: 10 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  bulletRow: { flexDirection: 'row', marginTop: 8 },
-  bullet: { color: colors.accent, width: 18, fontSize: 14, lineHeight: 20 },
-  stepNumber: { color: colors.accent, width: 22, fontSize: 14, lineHeight: 20, fontWeight: '700' },
-  bulletText: { color: colors.text, fontSize: 14, lineHeight: 20, flex: 1 },
-  exerciseHead: {
+  attempt: { marginTop: 14, paddingVertical: 22 },
+  counterLabel: { color: colors.muted, fontSize: 13, marginBottom: 10 },
+  counterRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  minus: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
+  plus5: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  tap: { width: 150, height: 150, borderRadius: 75, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  tapValue: { color: colors.accentText, fontSize: 56, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  tapHint: { color: colors.accentText, fontSize: 11, fontWeight: '700' },
+  verify: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: radius.sm, padding: 10, marginTop: 18 },
+  verifyText: { color: colors.text, fontSize: 13, flex: 1 },
+  rank: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-    marginTop: 4,
-  },
-  exerciseName: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  exerciseToggle: { color: colors.accent, fontSize: 24, width: 28, textAlign: 'center' },
-  exerciseBody: { paddingBottom: 8 },
-  mistakesLabel: { color: colors.muted, fontSize: 12, fontWeight: '700', marginTop: 12 },
-  repsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  repsButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.cardAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  repsButtonText: { color: colors.text, fontSize: 26, lineHeight: 30 },
-  repsInput: {
-    width: 120,
-    height: 60,
-    marginHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    fontSize: 32,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  nickInput: {
-    height: 48,
-    marginTop: 8,
-    borderRadius: 12,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    color: colors.text,
-    fontSize: 16,
-    paddingHorizontal: 14,
-  },
-  save: {
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 16,
-  },
-  saveDisabled: { backgroundColor: colors.cardAlt },
-  saveText: { color: colors.accentText, fontSize: 17, fontWeight: '800' },
-  saveTextDisabled: { color: colors.muted },
-  hint: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 10 },
-  hintError: { color: colors.danger },
-  boardHead: { marginTop: 10, paddingHorizontal: 4 },
-  heading: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  boardNote: { color: colors.muted, fontSize: 12, paddingHorizontal: 4, marginTop: 3, marginBottom: 8 },
-  empty: { color: colors.muted, fontSize: 14 },
-  boardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    gap: 10,
     backgroundColor: colors.card,
-    borderRadius: 14,
-    padding: 14,
-    marginVertical: 4,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    marginBottom: 6,
   },
-  rank: { color: colors.muted, fontSize: 18, fontWeight: '800', width: 36 },
-  boardName: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  boardMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  boardValue: { color: colors.text, fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'], marginLeft: 10 },
+  rankNo: { color: colors.muted, width: 30, fontWeight: '900', fontSize: 16 },
+  rankName: { color: colors.text, flex: 1, fontSize: 15, fontWeight: '600' },
+  rankValue: { color: colors.text, fontWeight: '900', fontSize: 16, fontVariant: ['tabular-nums'] },
+  rule: { color: colors.text, fontSize: 15, lineHeight: 22 },
 });

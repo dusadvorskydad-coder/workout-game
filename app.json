@@ -24,11 +24,11 @@
       "name": "Workout hřiště",
       "shortName": "Workout",
       "lang": "cs",
-      "themeColor": "#0f1412",
-      "backgroundColor": "#0f1412",
+      "themeColor": "#0b1110",
+      "backgroundColor": "#0b1110",
       "display": "standalone"
     },
-    "backgroundColor": "#0f1412",
+    "backgroundColor": "#0b1110",
     "plugins": [
       [
         "expo-location",
