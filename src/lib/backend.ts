@@ -363,8 +363,27 @@ function toPhoto(row: PhotoRow): Photo {
   return { id: row.id, spotId: row.spot_id, url: data.publicUrl, userId: row.user_id, at: row.created_at };
 }
 
+type LocalPhoto = Photo;
+
+/** Zmenší fotku a vrátí ji jako data URL (pro uložení v telefonu bez serveru). */
+async function toSmallDataUrl(uri: string, max = 900): Promise<string> {
+  if (Platform.OS !== 'web') return uri;
+  const img = await new Promise<HTMLImageElement>((ok, fail) => {
+    const i = new window.Image();
+    i.onload = () => ok(i);
+    i.onerror = () => fail(new Error('Fotku se nepodařilo načíst.'));
+    i.src = uri;
+  });
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.72);
+}
+
 export async function loadPhotos(spotId: string): Promise<Photo[]> {
-  if (!supabase) return [];
+  if (!supabase) return (await localGet<LocalPhoto[]>('photos', [])).filter((p) => p.spotId === spotId).reverse();
   const { data, error } = await supabase
     .from('photos')
     .select('id, spot_id, path, user_id, created_at')
@@ -377,7 +396,18 @@ export async function loadPhotos(spotId: string): Promise<Photo[]> {
 
 /** Nahraje fotku (už zmenšenou JPEG) ke hřišti. */
 export async function uploadPhoto(spotId: string, fileUri: string): Promise<Photo> {
-  if (!supabase) throw new Error(OFFLINE);
+  if (!supabase) {
+    // Místní režim: fotka zůstane uložená v telefonu.
+    const url = await toSmallDataUrl(fileUri);
+    const photo: LocalPhoto = { id: String(Date.now()), spotId, url, userId: 'me', at: new Date().toISOString() };
+    const all = await localGet<LocalPhoto[]>('photos', []);
+    try {
+      await localSet('photos', [...all, photo]);
+    } catch {
+      await localSet('photos', [...all.slice(-10), photo]); // plné úložiště: nech jen posledních pár fotek
+    }
+    return photo;
+  }
   const id = await ensureUser();
   const blob = await (await fetch(fileUri)).blob();
   if (blob.size > 5 * 1024 * 1024) throw new Error('Fotka je moc velká (víc než 5 MB).');
@@ -635,7 +665,15 @@ export type SpotPreview = { photo: string | null; rating: number | null; ratings
 /** Pro seznam hřišť: poslední fotka a průměrné hodnocení (jedním dotazem pro víc hřišť). */
 export async function loadSpotPreviews(spotIds: string[]): Promise<Record<string, SpotPreview>> {
   const out: Record<string, SpotPreview> = {};
-  if (!supabase || spotIds.length === 0) return out;
+  if (spotIds.length === 0) return out;
+  if (!supabase) {
+    const all = await localGet<LocalPhoto[]>('photos', []);
+    for (const id of spotIds) {
+      const last = [...all].reverse().find((p) => p.spotId === id);
+      if (last) out[id] = { photo: last.url, rating: null, ratings: 0 };
+    }
+    return out;
+  }
   const [photos, ratings] = await Promise.all([
     supabase.from('photos').select('spot_id, path, created_at').in('spot_id', spotIds).order('created_at', { ascending: false }).limit(200),
     supabase.from('ratings').select('spot_id, stars').in('spot_id', spotIds).limit(2000),
@@ -654,4 +692,29 @@ export async function loadSpotPreviews(spotIds: string[]): Promise<Record<string
   }
   for (const id of spotIds) if (out[id].ratings) out[id].rating = sums[id] / out[id].ratings;
   return out;
+}
+
+/** Názvy hřišť, které vybrali hráči (spot_id → název). */
+export async function loadSpotNames(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (supabase) {
+    const { data } = await supabase.from('spot_top_names').select('spot_id, name').limit(10000);
+    for (const r of data ?? []) out[r.spot_id] = r.name;
+  }
+  // Můj vlastní název má na mém telefonu přednost, dokud ho nepřehlasují ostatní.
+  const mine = await localGet<Record<string, string>>('spot-names', {});
+  for (const [id, n] of Object.entries(mine)) if (!out[id]) out[id] = n;
+  return out;
+}
+
+/** Pojmenuje hřiště (můj hlas pro název). */
+export async function setSpotName(spotId: string, name: string): Promise<void> {
+  const n = name.trim().replace(/\s+/g, ' ');
+  if (n.length < 3 || n.length > 60) throw new Error('Název musí mít 3 až 60 znaků.');
+  const mine = await localGet<Record<string, string>>('spot-names', {});
+  await localSet('spot-names', { ...mine, [spotId]: n });
+  if (!supabase) return;
+  const user_id = await ensureUser();
+  const { error } = await supabase.from('spot_names').upsert({ spot_id: spotId, user_id, name: n, created_at: new Date().toISOString() });
+  if (error) throw new Error(`Název se nepodařilo uložit. ${NET}`);
 }

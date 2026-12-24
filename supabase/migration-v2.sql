@@ -315,3 +315,30 @@ begin
 end $$;
 create trigger user_spots_limit before insert on public.user_spots
   for each row execute function public.user_spots_limit();
+
+-- ---------------------------------------------------------------------------
+-- Vlastní názvy hřišť od hráčů. Platí název, pro který hlasovalo nejvíc lidí.
+-- ---------------------------------------------------------------------------
+create table if not exists public.spot_names (
+  spot_id text not null,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 3 and 60),
+  created_at timestamptz not null default now(),
+  primary key (spot_id, user_id)
+);
+alter table public.spot_names enable row level security;
+create policy "spot_names read" on public.spot_names for select using (true);
+create policy "spot_names insert own" on public.spot_names for insert with check (user_id = auth.uid());
+create policy "spot_names update own" on public.spot_names for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "spot_names delete own" on public.spot_names for delete using (user_id = auth.uid());
+grant select on public.spot_names to anon, authenticated;
+grant insert, update, delete on public.spot_names to authenticated;
+
+create or replace view public.spot_top_names with (security_invoker = on) as
+select distinct on (spot_id) spot_id, name, votes
+from (
+  select spot_id, btrim(name) as name, count(*) as votes, max(created_at) as last_at
+  from public.spot_names group by spot_id, btrim(name)
+) t
+order by spot_id, votes desc, last_at desc;
+grant select on public.spot_top_names to anon, authenticated;

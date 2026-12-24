@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import spotsData from './data/spots.json';
-import { DEFAULT_AVATAR, connect, loadActivity, loadProfile, loadUserSpots, onAuthChange } from './lib/backend';
+import { DEFAULT_AVATAR, connect, loadActivity, loadProfile, loadSpotNames, loadUserSpots, onAuthChange } from './lib/backend';
 import { distanceM } from './lib/geo';
 import { badges, levelOf, streak, totalXp, type Badge } from './lib/game';
 import { useHeading } from './lib/useHeading';
@@ -23,6 +23,19 @@ export function mergeSpots(extra: Spot[]): boolean {
   return added;
 }
 
+/** Použije názvy od hráčů. Vrací true, když se něco změnilo. */
+export function applySpotNames(names: Record<string, string>): boolean {
+  let changed = false;
+  for (const [id, n] of Object.entries(names)) {
+    const s = SPOTS_BY_ID.get(id);
+    if (!s || s.name === n) continue;
+    if (!s.originalName) s.originalName = s.name;
+    s.name = n;
+    changed = true;
+  }
+  return changed;
+}
+
 export type Route =
   | { name: 'spot'; spotId: string }
   | { name: 'challenge'; spotId: string; challengeId: string }
@@ -35,6 +48,7 @@ export type Route =
   | { name: 'client'; clientId: string }
   | { name: 'newChallenge'; spotId: string }
   | { name: 'addSpot' }
+  | { name: 'renameSpot'; spotId: string }
   | { name: 'quests' };
 
 export type Tab = 'map' | 'spots' | 'run' | 'coach' | 'profile';
@@ -58,7 +72,12 @@ function useAppState() {
     if (mergeSpots(extra)) setSpotsVersion((v) => v + 1);
   }, []);
   useEffect(() => {
-    loadUserSpots().then(addSpots).catch(() => {});
+    loadUserSpots()
+      .then(addSpots)
+      .catch(() => {})
+      .then(() => loadSpotNames())
+      .then((n) => n && applySpotNames(n) && setSpotsVersion((v) => v + 1))
+      .catch(() => {});
   }, [addSpots]);
   const spots = useMemo(() => [...SPOTS], [spotsVersion]);
 
@@ -157,6 +176,9 @@ function useAppState() {
     byDistance,
     spots,
     addSpots,
+    renameSpot: (id: string, name: string) => {
+      if (applySpotNames({ [id]: name })) setSpotsVersion((v) => v + 1);
+    },
     quests,
     questsReady: questState != null,
     difficulty: questState?.difficulty ?? null,

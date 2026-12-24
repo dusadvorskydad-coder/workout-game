@@ -130,8 +130,12 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
           )}
           <View style={[styles.heroShade, !hero && { backgroundColor: 'transparent', top: '50%', backgroundImage: 'linear-gradient(transparent, rgba(0,0,0,0.7))' } as any]} pointerEvents="none" />
           <View style={styles.heroText}>
-            <Text style={styles.name}>{spot.name}</Text>
+            <Pressable onPress={() => app.push({ name: 'renameSpot', spotId: spot.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }} accessibilityRole="button" accessibilityLabel="Pojmenovat hřiště">
+              <Text style={[styles.name, { flexShrink: 1 }]}>{spot.name}</Text>
+              <Icon name="pencil" size={18} color="#fff" />
+            </Pressable>
             <Text style={styles.place}>{placeLine(spot)}</Text>
+            {spot.locality ? <Text style={[styles.place, { opacity: 0.9 }]}>{spot.locality}</Text> : null}
           </View>
         </View>
 
@@ -291,7 +295,7 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
               {photos.map((p) => (
                 <View key={p.id}>
                   <Image source={{ uri: p.url }} style={styles.photo} accessibilityLabel="Fotka hřiště" />
-                  {p.userId !== app.profile?.id && (
+                  {p.userId !== app.profile?.id && p.userId !== 'me' && (
                     <Pressable onPress={() => report(p)} style={styles.flag} accessibilityRole="button" accessibilityLabel="Nahlásit nevhodnou fotku">
                       <Icon name="flag-outline" size={16} />
                     </Pressable>
@@ -300,15 +304,14 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
               ))}
             </ScrollView>
           )}
-          {isOnline ? (
             <View style={[styles.navRow, { marginTop: 10 }]}>
               <Button title="Vyfotit" icon="camera" variant="secondary" small onPress={() => addPhoto(true)} loading={busy === 'photo'} style={{ flex: 1 }} />
               <Button title="Z galerie" icon="image-plus" variant="secondary" small onPress={() => addPhoto(false)} disabled={busy === 'photo'} style={{ flex: 1 }} />
             </View>
-          ) : (
-            <Muted>Fotky fungují jen s připojením k serveru.</Muted>
-          )}
-          <Muted style={{ marginTop: 8, fontSize: 12 }}>Fotky vidí všichni. Nefoť lidi, kteří o to nestojí.</Muted>
+
+          <Muted style={{ marginTop: 8, fontSize: 12 }}>
+            {isOnline ? 'Fotky vidí všichni. Nefoť lidi, kteří o to nestojí.' : 'Server je teď nedostupný, fotky se ukládají jen do tvého telefonu.'}
+          </Muted>
 
           <Text style={styles.source}>
             Data o hřišti: © přispěvatelé{' '}

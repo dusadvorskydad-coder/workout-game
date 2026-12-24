@@ -22,6 +22,10 @@ export type Spot = {
   amenities: Amenities;
   /** Hřiště přidal hráč (není v OpenStreetMap). */
   addedByUser?: boolean;
+  /** Krátký popis místa (park, u řeky, ulice…). */
+  locality?: string | null;
+  /** Původní název, když hráči hřiště přejmenovali. */
+  originalName?: string;
 };
 
 export type Challenge = {

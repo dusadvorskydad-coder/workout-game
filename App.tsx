@@ -6,6 +6,7 @@ import { Icon } from './src/components/ui';
 import { AppProvider, useApp, type Route, type Tab } from './src/state';
 import AccountScreen from './src/screens/AccountScreen';
 import AddSpotScreen from './src/screens/AddSpotScreen';
+import RenameSpotScreen from './src/screens/RenameSpotScreen';
 import AvatarScreen from './src/screens/AvatarScreen';
 import ChallengeScreen from './src/screens/ChallengeScreen';
 import ChatScreen from './src/screens/ChatScreen';
@@ -56,6 +57,8 @@ function RouteScreen({ route }: { route: Route }) {
       return <AddSpotScreen />;
     case 'quests':
       return <QuestsScreen />;
+    case 'renameSpot':
+      return <RenameSpotScreen spotId={route.spotId} />;
   }
 }
 

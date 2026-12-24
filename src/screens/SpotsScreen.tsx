@@ -58,11 +58,11 @@ export default function SpotsScreen() {
   }, [cityData, app.byDistance, nearMode]);
 
   // Načtení fotek a hodnocení pro zobrazená hřiště.
-  const shownIds = [...citySpots.map((x) => x.spot.id), ...matchingSpots.map((x) => x.id)].filter((id) => !(id in previews)).join(',');
+  const shownIds = [...citySpots.map((x) => x.spot.id), ...matchingSpots.map((x) => x.id)].join(',');
   useEffect(() => {
     if (!shownIds) return;
     loadSpotPreviews(shownIds.split(',')).then((p) => setPreviews((prev) => ({ ...prev, ...p }))).catch(() => {});
-  }, [shownIds]);
+  }, [shownIds, app.activity]);
 
   const otherCities = cities.filter((c) => c.name !== shownCity).slice(0, 12);
 
@@ -195,6 +195,11 @@ function SpotRow({ spot, preview, d, visited, onPress }: { spot: Spot; preview?:
         <Text style={styles.rowSub} numberOfLines={1}>
           {d != null ? `${formatDistance(d)} · ${formatWalk(d)}` : spot.city}
         </Text>
+        {spot.locality ? (
+          <Text style={styles.locality} numberOfLines={1}>
+            {spot.locality}
+          </Text>
+        ) : null}
         <View style={styles.kinds}>
           {kinds.length > 0 ? (
             kinds.slice(0, 6).map((k) => (
@@ -256,6 +261,7 @@ const styles = StyleSheet.create({
   kind: { width: 22, height: 22, borderRadius: 6, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   kindText: { color: colors.muted, fontSize: 12, marginLeft: 2, flexShrink: 1 },
   rating: { color: colors.gold, fontWeight: '800', fontSize: 13, marginRight: 4 },
+  locality: { color: colors.text, fontSize: 12, opacity: 0.8 },
   userAdded: { color: colors.gold, fontSize: 11, fontWeight: '700' },
   spotIcon: {
     width: 40,
