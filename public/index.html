@@ -38,5 +38,29 @@
     <noscript> You need to enable JavaScript to run this app. </noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"></div>
+    <script>
+      // Automatická aktualizace: když je na webu novější verze, načti ji (obchází cache telefonu).
+      (function () {
+        function bundle(html) {
+          var m = html.match(/_expo\/static\/js\/web\/[^"']+\.js/);
+          return m ? m[0] : null;
+        }
+        function check() {
+          var mine = bundle(document.documentElement.innerHTML);
+          fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })
+            .then(function (r) { return r.text(); })
+            .then(function (html) {
+              var latest = bundle(html);
+              if (mine && latest && mine !== latest && !sessionStorage.getItem('wg-reloaded-' + latest)) {
+                sessionStorage.setItem('wg-reloaded-' + latest, '1');
+                location.replace(location.pathname + '?v=' + latest.slice(-12, -3));
+              }
+            })
+            .catch(function () {});
+        }
+        window.addEventListener('load', function () { setTimeout(check, 1500); });
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+      })();
+    </script>
   </body>
 </html>
