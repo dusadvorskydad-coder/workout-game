@@ -78,7 +78,7 @@
               var latest = bundle(html);
               if (mine && latest && mine !== latest && !sessionStorage.getItem('wg-reloaded-' + latest)) {
                 sessionStorage.setItem('wg-reloaded-' + latest, '1');
-                location.replace(location.pathname + '?v=' + latest.slice(-12, -3));
+                location.replace(location.pathname + '?v=' + latest.slice(-12, -3) + location.hash);
               }
             })
             .catch(function () {});
@@ -87,6 +87,6 @@
         document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
       })();
     </script>
-  <script src="/workout-game/_expo/static/js/web/index-14a7803723bea648db429579945e7add.js" defer></script>
+  <script src="/workout-game/_expo/static/js/web/index-7b14e20e898dd55af1f2e84f6a1643c2.js" defer></script>
 </body>
 </html>
