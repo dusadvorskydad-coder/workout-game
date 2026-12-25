@@ -13,8 +13,15 @@ const FOLLOW_PITCH = 55;
 /** Pevné přiblížení v živém režimu: vidíš okolí zhruba na pár set metrů. */
 const LOCK_ZOOM = 16.6;
 /** Rozsah přiblížení v živém režimu (jako v Pokémon Go: trochu blíž a trochu dál). */
-const LOCK_MIN = 15.3;
+const LOCK_MIN = 15;
 const LOCK_MAX = 18.3;
+/** Největší sklon zblízka: je vidět až k obzoru. */
+const LOCK_PITCH = 76;
+/** Sklon v živém režimu určuje přiblížení: zblízka se hráč dívá před sebe, z dálky shora pod sebe. */
+const pitchFor = (zoom: number) => {
+  const t = Math.min(1, Math.max(0, (zoom - LOCK_MIN) / (LOCK_MAX - LOCK_MIN)));
+  return LOCK_PITCH * Math.sin((t * Math.PI) / 2);
+};
 
 const CSS = `
 .gm-player{position:relative;width:64px;height:64px;pointer-events:none}
@@ -88,9 +95,9 @@ export default function GameMap(props: GameMapProps) {
       style: gameStyle,
       center: [p.initialCenter.lon, p.initialCenter.lat],
       zoom: p.locked ? LOCK_ZOOM : p.position ? FOLLOW_ZOOM : 12,
-      pitch: p.locked || p.position ? FOLLOW_PITCH : 0,
-      ...(p.locked ? { minZoom: LOCK_MIN, maxZoom: LOCK_MAX } : {}),
-      maxPitch: 70,
+      pitch: p.locked ? pitchFor(LOCK_ZOOM) : p.position ? FOLLOW_PITCH : 0,
+      ...(p.locked ? { minZoom: LOCK_MIN, maxZoom: LOCK_MAX, transformCameraUpdate: ({ zoom }) => ({ pitch: pitchFor(zoom) }) } : {}),
+      maxPitch: p.locked ? LOCK_PITCH : 70,
       attributionControl: false,
       fadeDuration: 0,
     });
@@ -115,7 +122,7 @@ export default function GameMap(props: GameMapProps) {
     };
     map.on('rotate', () => latest.current.onBearingChange?.(map.getBearing()));
     if (p.locked) {
-      // Živý režim: žádné posouvání ani zoom. Kroužení prstem kolem postavičky otáčí mapou.
+      // Živý režim: žádné posouvání. Kroužení prstem kolem postavičky otáčí mapou.
       // Mapa stojí na hráči: posun vypnutý, zoom a otáčení dvěma prsty kolem středu.
       map.dragPan.disable();
       map.scrollZoom.enable({ around: 'center' });
@@ -168,6 +175,8 @@ export default function GameMap(props: GameMapProps) {
     }
 
     map.on('load', () => {
+      // Obloha a opar u obzoru, když se hráč dívá před sebe.
+      map.setSky({ 'sky-color': '#a9cfe6', 'horizon-color': '#e4eee6', 'fog-color': '#e4eee6', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 });
       const line = (coords: [number, number][] = []) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords } });
       map.addSource('range', { type: 'geojson', data: rangeCircle(latest.current.position, latest.current.rangeM) });
       map.addLayer({ id: 'range-fill', type: 'fill', source: 'range', paint: { 'fill-color': colors.accent, 'fill-opacity': 0.05 } });
@@ -415,7 +424,7 @@ export default function GameMap(props: GameMapProps) {
     map.easeTo({
       center: [props.position.lon, props.position.lat],
       zoom: props.locked ? map.getZoom() : map.getZoom() < FOLLOW_ZOOM - 1 ? FOLLOW_ZOOM : map.getZoom(),
-      pitch: FOLLOW_PITCH,
+      pitch: props.locked ? pitchFor(map.getZoom()) : FOLLOW_PITCH,
       bearing: props.heading ?? map.getBearing(),
       duration: 700,
     });
