@@ -13,6 +13,10 @@ import ChatScreen from './src/screens/ChatScreen';
 import ClientsScreen, { ClientScreen } from './src/screens/ClientsScreen';
 import CoachScreen from './src/screens/CoachScreen';
 import ExerciseScreen from './src/screens/ExerciseScreen';
+import HomeImportScreen from './src/screens/HomeImportScreen';
+import HomePlanScreen from './src/screens/HomePlanScreen';
+import HomeScreen from './src/screens/HomeScreen';
+import HomeWorkoutScreen from './src/screens/HomeWorkoutScreen';
 import IntakeScreen from './src/screens/IntakeScreen';
 import MapScreen from './src/screens/MapScreen';
 import NewChallengeScreen from './src/screens/NewChallengeScreen';
@@ -25,7 +29,7 @@ import { colors, alpha } from './src/theme';
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'map', label: 'Mapa', icon: 'map-marker-radius' },
-  { id: 'spots', label: 'Hřiště', icon: 'format-list-bulleted' },
+  { id: 'spots', label: 'Cvičení', icon: 'dumbbell' },
   { id: 'run', label: 'Běh', icon: 'run-fast' },
   { id: 'coach', label: 'Trenér', icon: 'whistle' },
   { id: 'profile', label: 'Profil', icon: 'account-circle' },
@@ -57,6 +61,12 @@ function RouteScreen({ route }: { route: Route }) {
       return <AddSpotScreen />;
     case 'quests':
       return <QuestsScreen />;
+    case 'homePlan':
+      return <HomePlanScreen planId={route.planId} />;
+    case 'homeWorkout':
+      return <HomeWorkoutScreen />;
+    case 'homeImport':
+      return <HomeImportScreen key={route.code} code={route.code} />;
     case 'renameSpot':
       return <RenameSpotScreen spotId={route.spotId} />;
   }
@@ -89,7 +99,7 @@ function Shell() {
         </View>
         {app.tab === 'spots' && (
           <View style={styles.layer}>
-            <SpotsScreen />
+            {app.place === 'home' ? <HomeScreen /> : <SpotsScreen />}
           </View>
         )}
         {app.tab === 'coach' && (

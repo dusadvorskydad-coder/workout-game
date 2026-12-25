@@ -61,7 +61,7 @@ export default function QuestsScreen() {
   const pos = app.location.coords;
   const nearest = app.byDistance?.[0] ?? null;
   const [changing, setChanging] = useState(false);
-  const t = useMemo(() => todaySummary(app.activity, app.walks, app.questState), [app.activity, app.walks, app.questState]);
+  const t = useMemo(() => todaySummary(app.activity, app.walks, app.questState, app.home), [app.activity, app.walks, app.questState, app.home]);
   const maxCount = Math.max(1, ...t.muscles.map((m) => m.count));
   const trained = t.muscles.some((m) => m.count > 0);
   const missing = trained ? t.muscles.find((m) => m.count === 0) : undefined;
@@ -91,6 +91,7 @@ export default function QuestsScreen() {
           </Text>
           <View style={styles.sumSide}>
             <Text style={styles.sumLine}>{(t.distanceM / 1000).toFixed(1).replace('.', ',')} km v pohybu</Text>
+            {t.homeSets > 0 && <Text style={styles.sumLine}>Série doma: {t.homeSets}</Text>}
             <Text style={styles.sumLine}>
               {t.results} {t.results === 1 ? 'výsledek' : t.results >= 2 && t.results <= 4 ? 'výsledky' : 'výsledků'}
             </Text>
@@ -139,7 +140,7 @@ export default function QuestsScreen() {
                 )}
                 {q.kind === 'run' && !q.done && <Button title="Spustit běh" small variant="secondary" onPress={() => app.goRun(null)} style={styles.stopBtn} />}
                 {(q.kind === 'checkin' || q.kind === 'spots' || q.kind === 'result') && !q.done && (
-                  <Button title="Vybrat hřiště" small variant="secondary" onPress={() => app.goTab('spots')} style={styles.stopBtn} />
+                  <Button title="Vybrat hřiště" small variant="secondary" onPress={() => app.goSpots()} style={styles.stopBtn} />
                 )}
               </View>
             </View>
@@ -148,7 +149,7 @@ export default function QuestsScreen() {
 
         <SectionTitle right={<Muted>tento týden</Muted>}>Co jsi procvičil</SectionTitle>
         {!trained ? (
-          <Muted>Zapiš výsledek ve výzvě na hřišti a uvidíš tady, které partie jsi zatížil a která ti chybí.</Muted>
+          <Muted>Zacvič si doma nebo zapiš výsledek na hřišti a uvidíš tady, které partie jsi zatížil a která ti chybí.</Muted>
         ) : (
           <>
             {t.muscles.map((m) => (
@@ -181,15 +182,18 @@ export default function QuestsScreen() {
           </View>
         )}
       </ScrollView>
-      {nearest && pos && !app.walk && (
-        <View style={styles.foot}>
+      <View style={styles.foot}>
+        <Button title="Doma" icon="home" variant="secondary" accessibilityLabel="Cvičit doma" onPress={app.goHomeTraining} />
+        {nearest && pos && !app.walk && (
+          <View style={{ flex: 1 }}>
           {nearest.d < 100 + (nearest.spot.radiusM ?? 0) ? (
             <Button title="Jsi u hřiště, otevřít" icon="map-marker-check" onPress={() => app.push({ name: 'spot', spotId: nearest.spot.id })} />
           ) : (
           <Button title={`Jdu na hřiště · ${formatDistance(nearest.d)}`} icon="walk" accessibilityLabel={`Jdu na hřiště ${nearest.spot.name}`} onPress={() => app.startWalk(nearest.spot.id, pos)} />
           )}
-        </View>
-      )}
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -221,5 +225,5 @@ const styles = StyleSheet.create({
   muscleCount: { color: colors.muted, fontSize: 15, width: 28, textAlign: 'right', fontVariant: ['tabular-nums'] },
   tip: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, marginTop: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.cardAlt },
   tipText: { color: colors.text, fontSize: 15, fontWeight: '600', flex: 1 },
-  foot: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
+  foot: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
 });

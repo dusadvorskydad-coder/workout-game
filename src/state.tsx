@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import spotsData from './data/spots.json';
 import { DEFAULT_AVATAR, connect, loadActivity, loadProfile, loadSpotNames, loadUserSpots, onAuthChange } from './lib/backend';
 import { distanceM } from './lib/geo';
-import { badges, levelOf, streak, totalXp, type Badge } from './lib/game';
+import { badges, levelOf, streak, totalXp, type Badge, pragueDay } from './lib/game';
 import { useHeading } from './lib/useHeading';
 import { fetchWalkRoute, loadWalks, saveWalks, type WalkRecord, type WalkRoute } from './lib/walk';
+import { EMPTY_HOME, homeWorkoutXp, homeXp, homeXpByDay, isTimed, loadHome, mergeImport, planById, QUEST_FIGURES, saveHome, type ActiveHome, type HomeImport, type HomeState } from './lib/home';
+import { onImportLink } from './lib/importLink';
 import { dailyQuests, loadQuestState, questProgress, questXp, saveQuestState, type Difficulty, type QuestState } from './lib/quests';
 import { useLocation, type LocationState } from './lib/useLocation';
 import type { Activity, Profile, Spot } from './types';
@@ -50,7 +52,10 @@ export type Route =
   | { name: 'newChallenge'; spotId: string }
   | { name: 'addSpot' }
   | { name: 'renameSpot'; spotId: string }
-  | { name: 'quests' };
+  | { name: 'quests' }
+  | { name: 'homePlan'; planId: string }
+  | { name: 'homeWorkout' }
+  | { name: 'homeImport'; code?: string };
 
 export type Tab = 'map' | 'spots' | 'run' | 'coach' | 'profile';
 
@@ -111,6 +116,16 @@ function useAppState() {
     setStack([]);
     setTab(t);
   }, []);
+  // Záložka Cvičení: venku na hřišti, nebo doma.
+  const [place, setPlace] = useState<'out' | 'home'>('out');
+  const goSpots = useCallback(() => {
+    setPlace('out');
+    goTab('spots');
+  }, [goTab]);
+  const goHomeTraining = useCallback(() => {
+    setPlace('home');
+    goTab('spots');
+  }, [goTab]);
   // Okruh vybraný k běhu (otevře záložku Běh).
   const [pendingRoute, setPendingRoute] = useState<string | null>(null);
   const goRun = useCallback((routeId: string | null) => {
@@ -182,7 +197,48 @@ function useAppState() {
     [updateQuests],
   );
 
-  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0) + walkXp, [activity, questState, walkXp]);
+  // ---------- Domácí cvičení ----------
+  const [home, setHome] = useState<HomeState>(EMPTY_HOME);
+  const [homeReady, setHomeReady] = useState(false);
+  useEffect(() => {
+    loadHome().then((h) => {
+      setHome(h);
+      setHomeReady(true);
+    });
+  }, []);
+  useEffect(() => {
+    if (homeReady) saveHome(home).catch(() => {});
+  }, [home, homeReady]);
+  const startHome = useCallback((plan: string) => {
+    const start = Date.now();
+    setHome((h) => ({ ...h, active: { id: `h${start}`, plan, i: 0, start, sets: [], restUntil: 0 } }));
+  }, []);
+  const updateHome = useCallback((patch: Partial<ActiveHome>) => setHome((h) => (h.active ? { ...h, active: { ...h.active, ...patch } } : h)), []);
+  const importHome = useCallback((d: HomeImport) => setHome((h) => mergeImport(h, d)), []);
+  const finishHome = () => {
+    const a = home.active;
+    if (!a) return;
+    const plan = planById(home, a.plan);
+    if (!a.sets.length) return setHome({ ...home, active: null });
+    const day = pragueDay(new Date(a.start));
+    const gained = Math.max(0, homeWorkoutXp(a.sets.length) - (homeXpByDay(home.logs).get(day) ?? 0));
+    setHome({ ...home, active: null, logs: [...home.logs, { id: a.id, plan: a.plan, name: plan?.name ?? 'Trénink doma', day, start: a.start, end: Date.now(), sets: a.sets }] });
+    // Stejný cvik se rovnou započítá i do dnešního domácího úkolu.
+    for (const q of quests) {
+      if (q.kind !== 'home' || q.claimed || !q.homeExercise || day !== questState?.day) continue;
+      const n = a.sets.reduce((s, x) => {
+        const ex = plan?.ex.find((e) => e.c === x.c);
+        return ex?.fig && QUEST_FIGURES[q.homeExercise!]?.includes(ex.fig) ? s + ((isTimed(ex) ? x.sec : x.reps) ?? 0) : s;
+      }, 0);
+      if (n) addHomeReps(q.id, n);
+    }
+    toast('Trénink uložený', { xp: gained || undefined, icon: 'check-bold' });
+  };
+  // Odkaz z hráčovy appky otevře potvrzení přenosu.
+  useEffect(() => onImportLink((code) => setStack([{ name: 'homeImport', code }])), []);
+
+  const homePoints = useMemo(() => homeXp(home.logs), [home.logs]);
+  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0) + walkXp + homePoints, [activity, questState, walkXp, homePoints]);
   const level = useMemo(() => levelOf(xp), [xp]);
   const streaks = useMemo(() => streak(activity), [activity]);
   const badgeList: Badge[] = useMemo(() => badges(activity, SPOTS_BY_ID), [activity]);
@@ -220,6 +276,15 @@ function useAppState() {
     renameSpot: (id: string, name: string) => {
       if (applySpotNames({ [id]: name })) setSpotsVersion((v) => v + 1);
     },
+    home,
+    startHome,
+    updateHome,
+    finishHome,
+    importHome,
+    place,
+    setPlace,
+    goSpots,
+    goHomeTraining,
     quests,
     questState,
     questsReady: questState != null,

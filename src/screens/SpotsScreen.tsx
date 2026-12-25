@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import PlaceSwitch from '../components/PlaceSwitch';
 import { AmenityIcons } from '../components/SpotCard';
 import SpotThumb from '../components/SpotThumb';
 import { equipmentInfo } from '../data/exercises';
@@ -68,6 +69,7 @@ export default function SpotsScreen() {
 
   const header = (
     <View>
+      <PlaceSwitch />
       <Text style={styles.title}>Hřiště</Text>
       <Muted>
         {SPOTS.length} workoutových hřišť v {cities.length} obcích v ČR

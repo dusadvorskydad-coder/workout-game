@@ -76,7 +76,7 @@
               var latest = bundle(html);
               if (mine && latest && mine !== latest && !sessionStorage.getItem('wg-reloaded-' + latest)) {
                 sessionStorage.setItem('wg-reloaded-' + latest, '1');
-                location.replace(location.pathname + '?v=' + latest.slice(-12, -3));
+                location.replace(location.pathname + '?v=' + latest.slice(-12, -3) + location.hash);
               }
             })
             .catch(function () {});
