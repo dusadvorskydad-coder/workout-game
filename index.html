@@ -23,11 +23,34 @@
         flex: 1;
       }
     </style>
-  <meta name="theme-color" content="#0b1110" />
+    <style>
+      /* Overpass: písmo vycházející z dopravního značení (licence OFL, viz /fonts). */
+      @font-face {
+        font-family: 'Overpass';
+        font-weight: 100 900;
+        font-display: swap;
+        src: url(/workout-game/fonts/overpass-latin-ext-wght-normal.woff2) format('woff2');
+        unicode-range: U+100-130, U+132-151, U+154-24F, U+1E00-1EFF, U+20A0-20CF;
+      }
+      @font-face {
+        font-family: 'Overpass';
+        font-weight: 100 900;
+        font-display: swap;
+        src: url(/workout-game/fonts/overpass-latin-wght-normal.woff2) format('woff2');
+        unicode-range: U+0-B6, U+B8-FF, U+131, U+152-153, U+2000-206F, U+2190-2193, U+2212;
+      }
+      /* Ikony mají vlastní písmo přímo na prvku, takže zůstanou nedotčené. */
+      #root [dir='auto'],
+      #root input,
+      #root textarea {
+        font-family: Overpass, system-ui, sans-serif;
+      }
+    </style>
+  <meta name="theme-color" content="#edf0ea" />
     <meta name="description" content="Workoutová hřiště v celé ČR: mapa, výzvy, žebříčky, běh a questy." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Workout" />
     <link rel="manifest" href="/workout-game/manifest.json" />
     <link rel="apple-touch-icon" href="/workout-game/apple-touch-icon.png" />
@@ -64,6 +87,6 @@
         document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
       })();
     </script>
-  <script src="/workout-game/_expo/static/js/web/index-9120ce030cf0cca2ff4e95068ea6e98e.js" defer></script>
+  <script src="/workout-game/_expo/static/js/web/index-5bdfa03ad247584eca154680affbbfdc.js" defer></script>
 </body>
 </html>
