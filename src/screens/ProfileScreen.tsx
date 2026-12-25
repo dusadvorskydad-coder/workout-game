@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MonthCalendar from '../components/MonthCalendar';
 import AvatarView from '../components/AvatarView';
 import { Button, Card, Icon, Muted, ProgressBar, SectionTitle } from '../components/ui';
 import { isOnline, serverDown } from '../lib/backend';
+import { canBackup, downloadBackup, pickBackup, restoreBackup } from '../lib/backup';
 import { levelTitle } from '../lib/game';
 import { SPOTS_BY_ID, useApp } from '../state';
 import { THEMES, alpha, chooseTheme, colors, radius, themeId } from '../theme';
@@ -11,6 +14,8 @@ export default function ProfileScreen() {
   const app = useApp();
   const insets = useSafeAreaInsets();
   const p = app.profile;
+  const [restore, setRestore] = useState<Record<string, string> | null>(null);
+  const [backupError, setBackupError] = useState('');
   const earned = app.badges.filter((b) => b.earned).length;
   const visited = [...app.visitedIds].map((id) => SPOTS_BY_ID.get(id)).filter(Boolean);
 
@@ -45,6 +50,10 @@ export default function ProfileScreen() {
         <Stat icon="run" color={colors.water} value={Math.floor(app.activity.runs.reduce((s, r) => s + r.distanceM, 0) / 1000)} label="km" />
       </View>
       <Muted style={{ fontSize: 12 }}>Nejdelší série: {app.streaks.best} dní</Muted>
+
+      <SectionTitle>Kalendář</SectionTitle>
+      <MonthCalendar days={app.days} />
+      <Button title="Sezónní výzva" icon="flag-checkered" variant="secondary" onPress={() => app.push({ name: 'season' })} style={{ marginTop: 14 }} />
 
       <SectionTitle right={<Muted>{earned}/{app.badges.length}</Muted>}>Odznaky</SectionTitle>
       <View style={styles.badges}>
@@ -90,6 +99,47 @@ export default function ProfileScreen() {
         <Button title={p?.email ? 'Spravovat účet' : 'Přidat e-mail / přihlásit se'} icon="account-cog" variant="secondary" small onPress={() => app.push({ name: 'account' })} disabled={!isOnline} />
         <Button title="Upravit postavičku a přezdívku" icon="account-edit" variant="secondary" small onPress={() => app.push({ name: 'avatar' })} />
       </Card>
+
+      {canBackup && (
+        <>
+          <SectionTitle>Záloha</SectionTitle>
+          <Muted>Postup je uložený jen v tomto telefonu. Soubor se zálohou si schovej a nahraj ho v novém telefonu. Videa v něm nejsou.</Muted>
+          {restore ? (
+            <Card style={{ gap: 10, marginTop: 12 }}>
+              <Text style={styles.rowTitle}>Přepsat postup v tomto telefonu zálohou?</Text>
+              <View style={styles.row}>
+                <Button title="Nechat, jak je" variant="secondary" small onPress={() => setRestore(null)} style={{ flex: 1 }} />
+                <Button
+                  title="Přepsat"
+                  variant="danger"
+                  small
+                  onPress={() => restoreBackup(restore).catch(() => { setRestore(null); setBackupError('Záloha se do telefonu nevešla. Postup zůstal, jak byl.'); })}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </Card>
+          ) : (
+            <View style={[styles.row, { marginTop: 12 }]}>
+              <Button title="Stáhnout" accessibilityLabel="Stáhnout zálohu" icon="download" variant="secondary" small onPress={() => { setBackupError(''); downloadBackup().catch(() => setBackupError('Zálohu se nepovedlo stáhnout.')); }} style={{ flex: 1 }} />
+              <Button
+                title="Nahrát"
+                accessibilityLabel="Nahrát zálohu"
+                icon="upload"
+                variant="secondary"
+                small
+                onPress={async () => {
+                  setBackupError('');
+                  const d = await pickBackup();
+                  if (d === null) setBackupError('Tohle není záloha z téhle hry.');
+                  else if (d) setRestore(d);
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          )}
+          {backupError !== '' && <Muted style={{ color: colors.danger, marginTop: 8 }}>{backupError}</Muted>}
+        </>
+      )}
 
       <SectionTitle>Vzhled</SectionTitle>
       <View style={styles.themes}>

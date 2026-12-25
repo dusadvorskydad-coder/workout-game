@@ -23,6 +23,7 @@ import NewChallengeScreen from './src/screens/NewChallengeScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import QuestsScreen from './src/screens/QuestsScreen';
 import RunScreen from './src/screens/RunScreen';
+import SeasonScreen from './src/screens/SeasonScreen';
 import SpotScreen from './src/screens/SpotScreen';
 import SpotsScreen from './src/screens/SpotsScreen';
 import { colors, alpha } from './src/theme';
@@ -61,6 +62,8 @@ function RouteScreen({ route }: { route: Route }) {
       return <AddSpotScreen />;
     case 'quests':
       return <QuestsScreen />;
+    case 'season':
+      return <SeasonScreen />;
     case 'homePlan':
       return <HomePlanScreen planId={route.planId} />;
     case 'homeWorkout':
@@ -134,7 +137,7 @@ function Shell() {
         </View>
       )}
 
-      <View style={[styles.toasts, { top: insets.top + 70 }]} pointerEvents="none">
+      <View style={[styles.toasts, { bottom: insets.bottom + 88 }]} pointerEvents="none">
         {app.toasts.map((t) => (
           <View key={t.id} style={styles.toast} accessibilityLiveRegion="polite">
             {t.icon && <Icon name={t.icon} size={20} color={colors.accent} />}

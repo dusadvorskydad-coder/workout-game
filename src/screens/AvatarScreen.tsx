@@ -5,7 +5,7 @@ import type { Avatar3DHandle } from '../components/Avatar3D.types';
 import AvatarView from '../components/AvatarView';
 import Header from '../components/Header';
 import { Button, Card, Chip, ErrorText, Muted } from '../components/ui';
-import { EXTRAS, HAIR_COLORS, HAIR_STYLES, SHIRTS, SKINS } from '../lib/avatar';
+import { EXTRAS, REWARD_EXTRA, HAIR_COLORS, HAIR_STYLES, SHIRTS, SKINS } from '../lib/avatar';
 import { saveProfile, uploadAvatarImage } from '../lib/backend';
 import { analyzePhoto } from '../lib/photoAvatar';
 import { pickPhoto } from '../lib/photos';
@@ -113,7 +113,7 @@ export default function AvatarScreen() {
         <Text style={styles.label}>Doplněk</Text>
         <View style={styles.row}>
           {EXTRAS.map((h, i) => (
-            <Chip key={h} label={h} active={avatar.extra === i} onPress={() => set('extra', i)} />
+            <Chip key={h} label={h} icon={i === REWARD_EXTRA && !app.challengesDone ? 'lock' : undefined} active={avatar.extra === i} onPress={() => (i === REWARD_EXTRA && !app.challengesDone ? app.toast('Čepici získáš za sezónní výzvu', { icon: 'lock' }) : set('extra', i))} />
           ))}
         </View>
         <Button title="Uložit" icon="check" onPress={save} loading={saving} style={{ marginTop: 24 }} />

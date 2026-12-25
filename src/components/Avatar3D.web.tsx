@@ -122,6 +122,11 @@ export default forwardRef<Avatar3DHandle, Avatar3DProps>(function Avatar3D({ ava
       add(new THREE.SphereGeometry(0.5, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), mat('#ff6b5e'), 0, 2.2);
       add(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 24, 1, false, -Math.PI / 2, Math.PI), mat('#ff6b5e'), 0, 2.36, 0.25).rotation.x = 0.15;
     }
+    if (avatar.extra === 5) {
+      add(new THREE.SphereGeometry(0.53, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), mat('#a5243b'), 0, 2.2);
+      add(new THREE.TorusGeometry(0.49, 0.09, 12, 40), mat('#f2f6f4'), 0, 2.36).rotation.x = Math.PI / 2;
+      add(new THREE.SphereGeometry(0.13, 16, 12), mat('#f2f6f4'), 0, 2.82);
+    }
     if (avatar.extra === 4) {
       add(new THREE.TorusGeometry(0.52, 0.04, 8, 40, Math.PI), mat('#1f2a26'), 0, 2.15);
       add(new THREE.SphereGeometry(0.12, 16, 12), mat('#1f2a26'), -0.5, 2.1);

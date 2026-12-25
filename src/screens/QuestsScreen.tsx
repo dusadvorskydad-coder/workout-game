@@ -4,6 +4,8 @@ import Header from '../components/Header';
 import { Button, Icon, Muted, ProgressBar, SectionTitle } from '../components/ui';
 import { EXERCISES } from '../data/exercises';
 import { formatDistance } from '../lib/geo';
+import { challengeName, GOAL } from '../lib/challenge';
+import { pragueDay } from '../lib/game';
 import { DIFFICULTIES } from '../lib/quests';
 import { todaySummary } from '../lib/today';
 import { useApp } from '../state';
@@ -61,7 +63,7 @@ export default function QuestsScreen() {
   const pos = app.location.coords;
   const nearest = app.byDistance?.[0] ?? null;
   const [changing, setChanging] = useState(false);
-  const t = useMemo(() => todaySummary(app.activity, app.walks, app.questState, app.home), [app.activity, app.walks, app.questState, app.home]);
+  const t = useMemo(() => todaySummary(app.activity, app.walks, app.questState, app.home, app.days, app.milestones), [app.activity, app.walks, app.questState, app.home, app.days, app.milestones]);
   const maxCount = Math.max(1, ...t.muscles.map((m) => m.count));
   const trained = t.muscles.some((m) => m.count > 0);
   const missing = trained ? t.muscles.find((m) => m.count === 0) : undefined;
@@ -110,6 +112,18 @@ export default function QuestsScreen() {
             </View>
           ))}
         </View>
+
+        <Pressable onPress={() => app.push({ name: 'season' })} style={styles.season} accessibilityRole="button" accessibilityLabel="Sezónní výzva a kalendář">
+          <Icon name="flag-checkered" size={26} color={colors.accent} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <View style={styles.row}>
+              <Text style={styles.title}>{app.challenge ? app.challenge.name : challengeName(pragueDay())}</Text>
+              <Text style={styles.seasonCount}>{app.challenge?.status === 'done' ? 'hotovo' : app.challenge?.status === 'running' ? `${app.challenge.trainings.length} / ${GOAL}` : 'začít'}</Text>
+            </View>
+            <ProgressBar value={(app.challenge?.trainings.length ?? 0) / GOAL} height={6} />
+          </View>
+          <Icon name="chevron-right" size={24} color={colors.muted} />
+        </Pressable>
 
         <SectionTitle right={<Muted>nové o půlnoci</Muted>}>Dnešní úkoly</SectionTitle>
         {app.quests.map((q, i) => {
@@ -211,6 +225,8 @@ const styles = StyleSheet.create({
   weekLine: { position: 'absolute', left: 16, right: 16, top: 15, borderTopWidth: 2, borderStyle: 'dashed', borderColor: colors.accent },
   weekDay: { alignItems: 'center', gap: 4, width: 36 },
   weekLabel: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  season: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  seasonCount: { color: colors.accent, fontSize: 16, fontWeight: '800' },
   marker: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   markerOn: { backgroundColor: colors.accent },
   markerText: { color: colors.accent, fontWeight: '800', fontSize: 16 },

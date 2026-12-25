@@ -2,9 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import spotsData from './data/spots.json';
 import { DEFAULT_AVATAR, connect, loadActivity, loadProfile, loadSpotNames, loadUserSpots, onAuthChange } from './lib/backend';
 import { distanceM } from './lib/geo';
-import { badges, levelOf, streak, totalXp, type Badge, pragueDay } from './lib/game';
+import { badges, levelOf, totalXp, type Badge, pragueDay } from './lib/game';
 import { useHeading } from './lib/useHeading';
 import { fetchWalkRoute, loadWalks, saveWalks, type WalkRecord, type WalkRoute } from './lib/walk';
+import { keepStorage } from './lib/backup';
+import { activeDays, evaluate, GOAL, loadChallenge, movementStreak, nextStart, saveChallenge, type ChallengeState } from './lib/challenge';
 import { EMPTY_HOME, homeWorkoutXp, homeXp, homeXpByDay, isTimed, loadHome, mergeImport, planById, QUEST_FIGURES, saveHome, type ActiveHome, type HomeImport, type HomeState } from './lib/home';
 import { onImportLink } from './lib/importLink';
 import { dailyQuests, loadQuestState, questProgress, questXp, saveQuestState, type Difficulty, type QuestState } from './lib/quests';
@@ -53,6 +55,7 @@ export type Route =
   | { name: 'addSpot' }
   | { name: 'renameSpot'; spotId: string }
   | { name: 'quests' }
+  | { name: 'season' }
   | { name: 'homePlan'; planId: string }
   | { name: 'homeWorkout' }
   | { name: 'homeImport'; code?: string };
@@ -238,10 +241,43 @@ function useAppState() {
   useEffect(() => onImportLink((code) => setStack([{ name: 'homeImport', code }])), []);
 
   const homePoints = useMemo(() => homeXp(home.logs), [home.logs]);
-  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0) + walkXp + homePoints, [activity, questState, walkXp, homePoints]);
+
+  // ---------- Kalendář pohybu a sezónní výzva ----------
+  const days = useMemo(() => activeDays(activity, walks, home, questState), [activity, walks, home, questState]);
+  const [challengeState, setChallengeState] = useState<ChallengeState | null>(null);
+  useEffect(() => {
+    loadChallenge().then(setChallengeState);
+    keepStorage();
+  }, []);
+  const today = pragueDay();
+  const attempts = useMemo(() => (challengeState?.attempts ?? []).map((a) => evaluate(a.start, days, today)), [challengeState, days, today]);
+  const challenge = attempts.at(-1) ?? null;
+  const updateChallenge = (next: ChallengeState) => {
+    setChallengeState(next);
+    saveChallenge(next).catch(() => {});
+  };
+  const startChallenge = () => {
+    if (!challengeState || challenge?.status === 'running') return;
+    updateChallenge({ attempts: [...challengeState.attempts, { start: nextStart(challenge), seen: 0 }] });
+  };
+  // Každý milník se oznámí jednou, i když se dopočítá až po načtení.
+  useEffect(() => {
+    const last = challengeState?.attempts.at(-1);
+    if (!last || !challenge || challenge.reached.length <= last.seen) return;
+    for (const m of challenge.reached.slice(last.seen)) toast(m.at === GOAL ? 'Výzva dokončena, máš čepici' : `Milník ${m.at} tréninků`, { xp: m.xp, icon: 'flag-checkered' });
+    updateChallenge({ attempts: [...challengeState!.attempts.slice(0, -1), { ...last, seen: challenge.reached.length }] });
+  }, [challenge?.reached.length, challengeState]);
+  const milestones = useMemo(() => attempts.flatMap((a) => a.reached), [attempts]);
+  const challengeXp = milestones.reduce((s, m) => s + m.xp, 0);
+  const challengesDone = attempts.filter((a) => a.status === 'done').length;
+
+  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0) + walkXp + homePoints + challengeXp, [activity, questState, walkXp, homePoints, challengeXp]);
   const level = useMemo(() => levelOf(xp), [xp]);
-  const streaks = useMemo(() => streak(activity), [activity]);
-  const badgeList: Badge[] = useMemo(() => badges(activity, SPOTS_BY_ID), [activity]);
+  const streaks = useMemo(() => movementStreak(days, today), [days, today]);
+  const badgeList: Badge[] = useMemo(
+    () => badges(activity, SPOTS_BY_ID, { bestStreak: streaks.best, challenge: challengesDone, homeWorkouts: home.logs.length }),
+    [activity, streaks.best, challengesDone, home.logs.length],
+  );
   const visitedIds = useMemo(() => new Set(activity.checkins.map((c) => c.spotId)), [activity]);
 
   // Hřiště seřazená podle vzdálenosti (přepočet nejvýš při posunu o 25 m).
@@ -276,6 +312,11 @@ function useAppState() {
     renameSpot: (id: string, name: string) => {
       if (applySpotNames({ [id]: name })) setSpotsVersion((v) => v + 1);
     },
+    days,
+    challenge,
+    challengesDone,
+    milestones,
+    startChallenge,
     home,
     startHome,
     updateHome,

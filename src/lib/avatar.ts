@@ -6,7 +6,9 @@ export const SKINS = ['#f6d3b3', '#e8b48c', '#c98b5e', '#8d5a3b', '#5c3a26'];
 export const HAIR_COLORS = ['#2b1d14', '#6b4226', '#c9973f', '#e8d08a', '#b23a2b', '#2f3a8f'];
 export const SHIRTS = ['#b6f23c', '#4cc9f0', '#ff6b5e', '#ffc83d', '#8b7bff', '#f2f6f4', '#1f2a26'];
 export const HAIR_STYLES = ['Krátké', 'Ježek', 'Culík', 'Dlouhé', 'Pleš'];
-export const EXTRAS = ['Nic', 'Čelenka', 'Kšiltovka', 'Brýle', 'Sluchátka'];
+export const EXTRAS = ['Nic', 'Čelenka', 'Kšiltovka', 'Brýle', 'Sluchátka', 'Čepice vytrvalce'];
+/** Doplněk za dokončenou sezónní výzvu. */
+export const REWARD_EXTRA = 5;
 
 function hair(style: number, c: string): string {
   switch (style) {
@@ -33,6 +35,8 @@ function extra(kind: number, shirt: string): string {
       return `<g fill="#11181a"><rect x="35" y="41" width="12" height="8" rx="3"/><rect x="53" y="41" width="12" height="8" rx="3"/><rect x="46" y="43" width="8" height="2"/></g>`;
     case 4:
       return `<path d="M28 46c0-16 10-25 22-25s22 9 22 25" fill="none" stroke="#11181a" stroke-width="4"/><rect x="24" y="42" width="8" height="12" rx="3" fill="${shirt}"/><rect x="68" y="42" width="8" height="12" rx="3" fill="${shirt}"/>`;
+    case REWARD_EXTRA:
+      return `<path d="M28 37c0-13 9-21 22-21s22 8 22 21z" fill="#a5243b"/><rect x="26" y="33" width="48" height="8" rx="4" fill="#f2f6f4"/><circle cx="50" cy="14" r="6" fill="#f2f6f4"/>`;
     default:
       return '';
   }

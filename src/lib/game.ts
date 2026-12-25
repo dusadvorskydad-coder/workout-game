@@ -95,37 +95,6 @@ export function pragueDay(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Prague' }).format(date);
 }
 
-function prevDay(day: string): string {
-  const d = new Date(`${day}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
-
-/** Série: kolik dní po sobě (končících dnes nebo včera) byl hráč na hřišti. */
-export function streak(activity: Activity, today = pragueDay()): { current: number; best: number } {
-  const days = new Set(activity.checkins.map((c) => c.day));
-  let current = 0;
-  let day = days.has(today) ? today : prevDay(today);
-  while (days.has(day)) {
-    current++;
-    day = prevDay(day);
-  }
-  let best = 0;
-  for (const d of days) {
-    if (days.has(prevDay(d))) continue;
-    let len = 0;
-    let x = d;
-    while (days.has(x)) {
-      len++;
-      const next = new Date(`${x}T12:00:00Z`);
-      next.setUTCDate(next.getUTCDate() + 1);
-      x = next.toISOString().slice(0, 10);
-    }
-    best = Math.max(best, len);
-  }
-  return { current, best };
-}
-
 export type Badge = {
   id: string;
   name: string;
@@ -142,11 +111,11 @@ function pragueHour(iso: string): number {
   );
 }
 
-export function badges(activity: Activity, spotsById: Map<string, Spot>): Badge[] {
+export function badges(activity: Activity, spotsById: Map<string, Spot>, extra: { bestStreak: number; challenge: number; homeWorkouts: number }): Badge[] {
   const spots = new Set(activity.checkins.map((c) => c.spotId));
   const cities = new Set([...spots].map((id) => spotsById.get(id)?.city).filter(Boolean));
   const hours = activity.checkins.map((c) => pragueHour(c.at));
-  const { best } = streak(activity);
+  const best = extra.bestStreak;
   const reps = activity.results.filter((r) => r.verified && r.challengeId.startsWith('max-'));
   const hundred = activity.results.some((r) => r.challengeId === 'stovka' && r.verified);
   const make = (id: string, name: string, description: string, icon: string, value: number, goal: number): Badge => ({
@@ -163,9 +132,11 @@ export function badges(activity: Activity, spotsById: Map<string, Spot>): Badge[
     make('traveller', 'Cestovatel', 'Cvič ve 3 různých městech.', 'map-marker-path', cities.size, 3),
     make('early', 'Ranní ptáče', 'Check-in před 7. hodinou ráno.', 'weather-sunset-up', hours.some((h) => h < 7) ? 1 : 0, 1),
     make('night', 'Noční sova', 'Check-in po 21. hodině.', 'weather-night', hours.some((h) => h >= 21) ? 1 : 0, 1),
-    make('streak3', 'Rozjezd', 'Cvič 3 dny po sobě.', 'fire', best, 3),
-    make('streak7', 'Týden v kuse', 'Cvič 7 dní po sobě.', 'fire-circle', best, 7),
-    make('streak30', 'Neúnavný', 'Cvič 30 dní po sobě.', 'meteor', best, 30),
+    make('streak3', 'Rozjezd', 'Hýbej se 3 dny po sobě.', 'fire', best, 3),
+    make('streak7', 'Týden v kuse', 'Hýbej se 7 dní po sobě.', 'fire-circle', best, 7),
+    make('streak30', 'Neúnavný', 'Hýbej se 30 dní po sobě.', 'meteor', best, 30),
+    make('homebody', 'Domácí poctivec', 'Dokonči 10 tréninků doma.', 'home-heart', extra.homeWorkouts, 10),
+    make('season', 'Vytrvalec', 'Dokonči sezónní výzvu, 24 tréninků.', 'snowflake', extra.challenge, 1),
     make('photographer', 'Fotograf', 'Přidej 5 fotek hřišť.', 'camera-outline', activity.photos.length, 5),
     make('critic', 'Hodnotitel', 'Ohodnoť 5 hřišť.', 'star-outline', activity.ratings.length, 5),
     make('challenger', 'Vyzyvatel', 'Zapiš 10 ověřených výsledků.', 'trophy-outline', reps.length, 10),

@@ -2,6 +2,7 @@
 import { CHALLENGES } from '../data/challenges';
 import { EXERCISES } from '../data/exercises';
 import type { Activity } from '../types';
+import type { ActiveDays } from './challenge';
 import { pragueDay, xpEvents } from './game';
 import { homeMuscles, homeXpByDay, type HomeState } from './home';
 import type { QuestState } from './quests';
@@ -25,19 +26,11 @@ export function weekDays(today = pragueDay()): { day: string; label: string }[] 
   return DAY_LETTERS.map((label, i) => ({ label, day: new Date(monday + i * 86400000).toISOString().slice(0, 10) }));
 }
 
-export function todaySummary(activity: Activity, walks: WalkRecord[], quests: QuestState | null, home: HomeState, today = pragueDay()) {
+export function todaySummary(activity: Activity, walks: WalkRecord[], quests: QuestState | null, home: HomeState, days: ActiveDays, milestones: { xp: number; day: string }[], today = pragueDay()) {
   const dayOf = (iso: string) => (iso ? pragueDay(new Date(iso)) : '');
   const week = weekDays(today);
-  const active = new Set([
-    ...activity.checkins.map((c) => c.day),
-    ...activity.results.map((r) => dayOf(r.at)),
-    ...activity.runs.map((r) => dayOf(r.at)),
-    ...walks.map((w) => w.day),
-    ...home.logs.map((l) => l.day),
-    ...(quests?.history ?? []).map((h) => h.day),
-  ]);
-
   const xp =
+    milestones.filter((m) => m.day === today).reduce((s, m) => s + m.xp, 0) +
     (homeXpByDay(home.logs).get(today) ?? 0) +
     xpEvents(activity).filter((e) => dayOf(e.at) === today).reduce((s, e) => s + e.xp, 0) +
     walks.filter((w) => w.day === today).reduce((s, w) => s + w.xp, 0) +
@@ -58,7 +51,7 @@ export function todaySummary(activity: Activity, walks: WalkRecord[], quests: Qu
     distanceM,
     homeSets: home.logs.filter((l) => l.day === today).reduce((s, l) => s + l.sets.length, 0),
     results: activity.results.filter((r) => dayOf(r.at) === today).length,
-    week: week.map((w) => ({ ...w, active: active.has(w.day), today: w.day === today, future: w.day > today })),
+    week: week.map((w) => ({ ...w, active: days.has(w.day), today: w.day === today, future: w.day > today })),
     muscles: muscleCounts(done, homeMuscles(home, inWeek)),
   };
 }
