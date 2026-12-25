@@ -115,7 +115,7 @@ export default function GameMap(props: GameMapProps) {
     };
     map.on('rotate', () => latest.current.onBearingChange?.(map.getBearing()));
     if (p.locked) {
-      // Živý režim: žádné posouvání ani zoom. Tažení prstem do strany otáčí mapou.
+      // Živý režim: žádné posouvání ani zoom. Kroužení prstem kolem postavičky otáčí mapou.
       // Mapa stojí na hráči: posun vypnutý, zoom a otáčení dvěma prsty kolem středu.
       map.dragPan.disable();
       map.scrollZoom.enable({ around: 'center' });
@@ -126,27 +126,41 @@ export default function GameMap(props: GameMapProps) {
       map.keyboard.disable();
       map.touchPitch.disable();
       map.dragRotate.disable();
-      let lastX: number | null = null;
+      // Úhel prstu kolem postavičky. Svislý směr se narovnává podle sklonu mapy, aby mapa držela pod prstem.
+      const fingerAngle = (e: PointerEvent): number | null => {
+        const box = canvas.getBoundingClientRect();
+        const c = map.project(map.getCenter());
+        const dx = e.clientX - box.left - c.x;
+        const dy = e.clientY - box.top - c.y;
+        if (Math.hypot(dx, dy) < 24) return null; // přímo na postavičce by úhel skákal
+        return (Math.atan2(dy / Math.cos((map.getPitch() * Math.PI) / 180), dx) * 180) / Math.PI;
+      };
+      let lastAngle: number | null = null;
+      let dragging = false;
       const down = new Set<number>();
       const canvas = map.getCanvasContainer();
       canvas.style.touchAction = 'none';
       canvas.addEventListener('pointerdown', (e) => {
         down.add(e.pointerId);
-        lastX = down.size === 1 ? e.clientX : null;
+        dragging = down.size === 1;
+        lastAngle = dragging ? fingerAngle(e) : null;
       });
       window.addEventListener('pointercancel', (e) => {
         down.delete(e.pointerId);
-        lastX = null;
+        dragging = false;
       });
       window.addEventListener('pointermove', (e) => {
-        if (lastX == null || down.size !== 1) return;
-        const dx = e.clientX - lastX;
-        lastX = e.clientX;
-        if (latest.current.heading == null) map.setBearing(map.getBearing() + dx * 0.35);
+        if (!dragging || down.size !== 1) return;
+        const angle = fingerAngle(e);
+        if (angle != null && lastAngle != null && latest.current.heading == null) {
+          const turn = ((angle - lastAngle + 540) % 360) - 180;
+          map.setBearing(map.getBearing() - turn);
+        }
+        lastAngle = angle;
       });
       window.addEventListener('pointerup', (e) => {
         down.delete(e.pointerId);
-        lastX = null;
+        dragging = false;
       });
     } else {
       map.on('dragstart', stopFollow);
