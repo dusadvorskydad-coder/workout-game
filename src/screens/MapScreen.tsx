@@ -147,17 +147,35 @@ export default function MapScreen() {
 
       {/* Spodní karta */}
       <View style={[styles.bottom, { paddingBottom: 10 }]} pointerEvents="box-none">
-        {app.location.status === 'denied' && (
-          <View style={styles.notice}>
-            <Icon name="map-marker-off" size={18} color={colors.gold} />
-            <Text style={styles.noticeText}>Bez polohy uvidíš hřiště, ale check-in a ověřené výsledky nepůjdou. Povol polohu v nastavení prohlížeče.</Text>
-          </View>
+        {(app.location.status === 'denied' || app.location.status === 'error') && (
+          <Pressable onPress={app.location.retry} style={[styles.notice, { borderColor: colors.gold, borderWidth: 1 }]} accessibilityRole="button">
+            <Icon name="map-marker-off" size={22} color={colors.gold} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.noticeText, { fontWeight: '800' }]}>
+                {app.location.status === 'denied' ? 'Nemám povolenou tvou polohu' : 'Polohu se nedaří zjistit'}
+              </Text>
+              <Text style={styles.noticeText}>
+                {app.location.status === 'denied'
+                  ? 'iPhone: Nastavení → Soukromí → Polohové služby → Safari → Při používání + Přesná poloha. Android: ikona zámku vedle adresy → Oprávnění → Poloha. Pak ťukni sem.'
+                  : 'Zapni v telefonu polohu (GPS) a ťukni sem pro nový pokus.'}
+              </Text>
+            </View>
+            <Icon name="refresh" size={22} color={colors.gold} />
+          </Pressable>
         )}
         {app.location.status === 'loading' && (
           <View style={styles.notice}>
             <Icon name="crosshairs-question" size={18} color={colors.muted} />
-            <Text style={styles.noticeText}>Hledám tvou polohu…</Text>
+            <Text style={styles.noticeText}>Hledám tvou polohu… (povol ji, až se prohlížeč zeptá)</Text>
           </View>
+        )}
+        {pos && pos.accuracyM != null && pos.accuracyM > 150 && (
+          <Pressable onPress={app.location.retry} style={styles.notice} accessibilityRole="button">
+            <Icon name="crosshairs-question" size={18} color={colors.gold} />
+            <Text style={styles.noticeText}>
+              Poloha je nepřesná (±{Math.round(pos.accuracyM)} m). Zapni GPS a „Přesnou polohu“ pro prohlížeč, chvíli to trvá.
+            </Text>
+          </Pressable>
         )}
         {cardSpot && (
           <SpotCard
