@@ -342,3 +342,38 @@ from (
 ) t
 order by spot_id, votes desc, last_at desc;
 grant select on public.spot_top_names to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Videa: ukázky na hřišti a důkazy výsledků ve výzvách (max 50 MB, 60 s).
+-- ---------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('spot-videos', 'spot-videos', true, 52428800, array['video/mp4', 'video/quicktime', 'video/webm'])
+on conflict (id) do nothing;
+create policy "spot-videos: nahrat do sve slozky" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'spot-videos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "spot-videos: smazat svoje" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'spot-videos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+create table if not exists public.videos (
+  id uuid primary key default gen_random_uuid(),
+  spot_id text not null check (char_length(spot_id) between 1 and 64),
+  challenge_id text check (char_length(challenge_id) between 1 and 64),
+  result_id uuid references public.results (id) on delete set null,
+  user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  path text not null check (char_length(path) < 300),
+  caption text not null default '' check (char_length(caption) <= 140),
+  duration_s integer check (duration_s between 0 and 61),
+  report_count integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists videos_spot on public.videos (spot_id, created_at desc);
+alter table public.videos enable row level security;
+create policy "videos read" on public.videos for select using (report_count < 3 or user_id = auth.uid());
+create policy "videos insert own" on public.videos for insert to authenticated
+  with check (user_id = auth.uid() and split_part(path, '/', 1) = auth.uid()::text
+    and (result_id is null or exists (select 1 from public.results r where r.id = result_id and r.user_id = auth.uid())));
+create policy "videos delete own" on public.videos for delete to authenticated using (user_id = auth.uid());
+grant select on public.videos to anon, authenticated;
+grant insert, delete on public.videos to authenticated;

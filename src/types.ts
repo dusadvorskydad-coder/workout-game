@@ -104,3 +104,17 @@ export type Run = {
   /** Zjednodušená trasa [lon, lat]. */
   path: [number, number][];
 };
+
+export type Video = {
+  id: string;
+  spotId: string;
+  /** Video jako důkaz výsledku ve výzvě (jinak jen ukázka na hřišti). */
+  challengeId: string | null;
+  resultId: string | null;
+  url: string;
+  userId: string;
+  nickname: string;
+  caption: string;
+  durationS: number | null;
+  at: string;
+};

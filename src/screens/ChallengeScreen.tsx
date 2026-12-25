@@ -6,7 +6,9 @@ import Stopwatch from '../components/Stopwatch';
 import { Button, Card, Chip, ErrorText, Icon, Muted, SectionTitle } from '../components/ui';
 import { CHALLENGES } from '../data/challenges';
 import { EXERCISES } from '../data/exercises';
-import { loadCustomChallenges, loadSpotResults, submitResult } from '../lib/backend';
+import { loadCustomChallenges, loadSpotResults, loadVideos, submitResult } from '../lib/backend';
+import { VideoPlayer, VideoStrip, VideoUpload } from '../components/Videos';
+import type { Video } from '../types';
 import { XP } from '../lib/game';
 import { isAtSpot } from '../lib/geo';
 import { daysLeftInSeason, formatValue, leaderboard, seasonLabel } from '../lib/season';
@@ -30,6 +32,14 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
     loadSpotResults(spotId).then(setResults).catch(() => {});
   }, [spotId, challengeId]);
 
+  const [videos, setVideos] = useState<Video[]>([]);
+  const [lastSaved, setLastSaved] = useState<Result | null>(null);
+  const [playing, setPlaying] = useState<Video | null>(null);
+  useEffect(() => {
+    loadVideos(spotId, challengeId).then(setVideos).catch(() => {});
+  }, [spotId, challengeId]);
+  const videoOf = (resultId: string) => videos.find((v) => v.resultId === resultId);
+
   if (!challenge) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -38,6 +48,7 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
       </View>
     );
   }
+
 
   const now = new Date();
   const board = leaderboard(results, spot.id, challenge, now);
@@ -52,6 +63,7 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
     try {
       const saved = await submitResult({ spotId: spot.id, challengeId: challenge.id, value, verified: here });
       setResults((r) => [...r, saved]);
+      setLastSaved(saved);
       const rank = leaderboard([...results, saved], spot.id, challenge, now).findIndex((r) => r.id === saved.id);
       app.toast(rank === 0 ? 'Jsi první v žebříčku!' : rank > 0 ? `Uloženo, jsi ${rank + 1}.` : 'Uloženo', {
         xp: here ? XP.result : undefined,
@@ -110,6 +122,25 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
           </View>
           <Button title="Uložit výsledek" icon="content-save" onPress={save} disabled={!canSave} loading={saving} style={{ marginTop: 14 }} />
           <ErrorText>{error}</ErrorText>
+          {lastSaved && !videoOf(lastSaved.id) && (
+            <View style={styles.proof}>
+              <Text style={styles.proofTitle}>🎥 Přidej video jako důkaz</Text>
+              <Muted style={{ marginBottom: 8, fontSize: 12 }}>
+                Výsledek {formatValue(challenge, lastSaved.value)} bude v žebříčku s ▶ a ostatní uvidí, že je poctivý.
+              </Muted>
+              <VideoUpload
+                spotId={spot.id}
+                challengeId={challenge.id}
+                resultId={lastSaved.id}
+                titles={['Natočit', 'Z galerie']}
+                onDone={(v) => {
+                  setVideos((all) => [v, ...all]);
+                  setLastSaved(null);
+                  app.toast('Video přidáno k výsledku', { icon: 'video' });
+                }}
+              />
+            </View>
+          )}
         </Card>
 
         <SectionTitle right={<Muted>{daysLeftInSeason(now)} dní do konce</Muted>}>Žebříček · {seasonLabel(now)}</SectionTitle>
@@ -127,12 +158,25 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
                   {me ? ' (ty)' : ''}
                 </Text>
                 {r.verified && <Icon name="check-decagram" size={16} color={colors.accent} />}
+                {videoOf(r.id) && (
+                  <Pressable onPress={() => setPlaying(videoOf(r.id)!)} style={styles.playBtn} accessibilityRole="button" accessibilityLabel={`Přehrát video výsledku ${r.nickname}`}>
+                    <Icon name="play" size={16} color={colors.accentText} />
+                  </Pressable>
+                )}
                 <Text style={styles.rankValue}>{formatValue(challenge, r.value)}</Text>
               </View>
             );
           })
         )}
         <Muted style={{ marginTop: 8, fontSize: 12 }}>Vítěz měsíce na každém hřišti dostane odměnu. Ověřené výsledky mají zelenou značku.</Muted>
+
+        <VideoPlayer video={playing} onClose={() => setPlaying(null)} />
+        {videos.length > 0 && (
+          <>
+            <SectionTitle>Videa z výzvy</SectionTitle>
+            <VideoStrip videos={videos} />
+          </>
+        )}
 
         <SectionTitle>Pravidla</SectionTitle>
         <Card style={{ gap: 8 }}>
@@ -159,6 +203,9 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
 }
 
 const styles = StyleSheet.create({
+  proof: { marginTop: 14, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.bg },
+  proofTitle: { color: colors.text, fontWeight: '900', fontSize: 15, marginBottom: 2 },
+  playBtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   attempt: { marginTop: 14, paddingVertical: 22 },
   counterLabel: { color: colors.muted, fontSize: 13, marginBottom: 10 },
   counterRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },

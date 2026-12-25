@@ -8,7 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import type { Answers } from '../data/afa';
-import type { Activity, Avatar, Challenge, CheckIn, Photo, Profile, Rating, Result, Run, Spot } from '../types';
+import type { Activity, Avatar, Challenge, CheckIn, Photo, Profile, Rating, Result, Run, Spot, Video } from '../types';
+import { MAX_VIDEO_MB, localPutVideo, localVideoUrl } from './videos';
 import { pragueDay } from './game';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -717,4 +718,72 @@ export async function setSpotName(spotId: string, name: string): Promise<void> {
   const user_id = await ensureUser();
   const { error } = await supabase.from('spot_names').upsert({ spot_id: spotId, user_id, name: n, created_at: new Date().toISOString() });
   if (error) throw new Error(`Název se nepodařilo uložit. ${NET}`);
+}
+
+// ---------- Videa ----------
+const VIDEO_BUCKET = 'spot-videos';
+type VideoMeta = Omit<Video, 'url'>;
+
+/** Videa na hřišti (ukázky i důkazy výsledků), nejnovější první. */
+export async function loadVideos(spotId: string, challengeId?: string): Promise<Video[]> {
+  if (!supabase) {
+    const all = (await localGet<VideoMeta[]>('videos', [])).filter((v) => v.spotId === spotId && (!challengeId || v.challengeId === challengeId));
+    const out: Video[] = [];
+    for (const v of all.reverse()) {
+      const url = Platform.OS === 'web' ? await localVideoUrl(v.id) : null;
+      if (url) out.push({ ...v, url });
+    }
+    return out;
+  }
+  let q = supabase.from('videos').select('id, spot_id, challenge_id, result_id, path, user_id, caption, duration_s, created_at, profiles(nickname)').eq('spot_id', spotId);
+  if (challengeId) q = q.eq('challenge_id', challengeId);
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(30);
+  if (error) throw new Error(`Videa se nepodařilo načíst. ${NET}`);
+  return (data ?? []).map((r: any) => ({
+    id: r.id,
+    spotId: r.spot_id,
+    challengeId: r.challenge_id,
+    resultId: r.result_id,
+    url: supabase!.storage.from(VIDEO_BUCKET).getPublicUrl(r.path).data.publicUrl,
+    userId: r.user_id,
+    nickname: r.profiles?.nickname ?? 'Hráč',
+    caption: r.caption ?? '',
+    durationS: r.duration_s,
+    at: r.created_at,
+  }));
+}
+
+/** Nahraje video k hřišti, případně jako důkaz výsledku. */
+export async function uploadVideo(input: { spotId: string; challengeId?: string | null; resultId?: string | null; uri: string; mime: string; durationS: number | null; caption?: string }): Promise<Video> {
+  const blob = await (await fetch(input.uri)).blob();
+  if (blob.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`Video je moc velké (max ${MAX_VIDEO_MB} MB).`);
+  const meta = {
+    spotId: input.spotId,
+    challengeId: input.challengeId ?? null,
+    resultId: input.resultId ?? null,
+    caption: (input.caption ?? '').trim().slice(0, 140),
+    durationS: input.durationS != null ? Math.round(input.durationS) : null,
+    at: new Date().toISOString(),
+  };
+  if (!supabase) {
+    const profile = await loadProfile();
+    const id = `v${Date.now()}`;
+    await localPutVideo(id, blob);
+    const v: VideoMeta = { ...meta, id, userId: LOCAL_USER, nickname: profile.nickname };
+    await localSet('videos', [...(await localGet<VideoMeta[]>('videos', [])), v]);
+    return { ...v, url: (await localVideoUrl(id))! };
+  }
+  const uid = await ensureUser();
+  const ext = input.mime.includes('quicktime') ? 'mov' : input.mime.includes('webm') ? 'webm' : 'mp4';
+  const path = `${uid}/${input.spotId}/${Date.now()}.${ext}`;
+  const up = await supabase.storage.from(VIDEO_BUCKET).upload(path, blob, { contentType: input.mime });
+  if (up.error) throw new Error(`Video se nepodařilo nahrát. ${NET}`);
+  const { data, error } = await supabase
+    .from('videos')
+    .insert({ spot_id: meta.spotId, challenge_id: meta.challengeId, result_id: meta.resultId, path, caption: meta.caption, duration_s: meta.durationS })
+    .select('id')
+    .single();
+  if (error) throw new Error(`Video se nepodařilo uložit. ${NET}`);
+  const profile = await loadProfile();
+  return { ...meta, id: data.id, userId: uid, nickname: profile.nickname, url: supabase.storage.from(VIDEO_BUCKET).getPublicUrl(path).data.publicUrl };
 }

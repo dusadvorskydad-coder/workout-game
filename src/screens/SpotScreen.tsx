@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Header from '../components/Header';
 import SpotThumb from '../components/SpotThumb';
+import { VideoStrip, VideoUpload } from '../components/Videos';
 import { placeLine } from '../components/SpotCard';
 import { Button, Card, Chip, ErrorText, Icon, Muted, SectionTitle, Stars } from '../components/ui';
 import { challengesFor } from '../data/challenges';
@@ -17,6 +18,7 @@ import {
   rateSpot,
   reportPhoto,
   uploadPhoto,
+  loadVideos,
   type SpotRating,
 } from '../lib/backend';
 import { XP, pragueDay } from '../lib/game';
@@ -26,7 +28,7 @@ import { nearbyRoutes } from '../lib/routes';
 import { daysLeftInSeason, formatValue, leaderboard, seasonLabel } from '../lib/season';
 import { SPOTS_BY_ID, useApp } from '../state';
 import { colors, radius, alpha } from '../theme';
-import type { Photo, Result } from '../types';
+import type { Photo, Result, Video } from '../types';
 
 export default function SpotScreen({ spotId }: { spotId: string }) {
   const app = useApp();
@@ -116,6 +118,10 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
 
   const a = spot.amenities;
   const hero = photos[0];
+  const [videos, setVideos] = useState<Video[]>([]);
+  useEffect(() => {
+    loadVideos(spot.id).then(setVideos).catch(() => {});
+  }, [spot.id]);
   const { width } = useWindowDimensions();
 
   return (
@@ -320,6 +326,19 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
           <Muted style={{ marginTop: 8, fontSize: 12 }}>
             {isOnline ? 'Fotky vidí všichni. Nefoť lidi, kteří o to nestojí.' : 'Server je teď nedostupný, fotky se ukládají jen do tvého telefonu.'}
           </Muted>
+
+          <SectionTitle>Videa</SectionTitle>
+          <Muted style={{ marginBottom: 8 }}>Ukaž, co se tu dá zacvičit: krátké video do 60 s.</Muted>
+          <VideoStrip videos={videos} />
+          <View style={{ marginTop: videos.length ? 10 : 0 }}>
+            <VideoUpload
+              spotId={spot.id}
+              onDone={(v) => {
+                setVideos((all) => [v, ...all]);
+                app.toast('Video přidáno', { icon: 'video' });
+              }}
+            />
+          </View>
 
           <Text style={styles.source}>
             Data o hřišti: © přispěvatelé{' '}
