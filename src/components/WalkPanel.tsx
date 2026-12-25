@@ -44,7 +44,7 @@ export default function WalkPanel() {
 
   // Příchod na hřiště.
   useEffect(() => {
-    if (arrived || straight == null || straight > ARRIVE_M) return;
+    if (arrived || straight == null || straight > ARRIVE_M + (spot.radiusM ?? 0)) return;
     if (repeat) {
       setArrived({ xp: 0, parts: ['Dnes už jsi sem body za cestu dostal.'], repeat: true });
       return;
