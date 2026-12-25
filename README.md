@@ -29,7 +29,7 @@ Server (Supabase) se nastavuje v `.env`: `EXPO_PUBLIC_SUPABASE_URL` a `EXPO_PUBL
 
 ## Nastavení Supabase
 
-1. V SQL Editoru spusť `supabase/schema.sql` (jen poprvé) a pak `supabase/migration-v2.sql`.
+1. V SQL Editoru spusť celý `supabase/setup.sql` (jde spustit i opakovaně).
 2. **Authentication → Sign In / Providers**: zapni *Anonymous sign-ins*.
 3. **Authentication → URL Configuration**: Site URL `https://dusadvorskydad-coder.github.io/workout-game/`. Stejnou adresu přidej i do Redirect URLs.
 4. Odkazy v e-mailech má vestavěný e-mail Supabase omezené na pár za hodinu. Pro víc uživatelů nastav vlastní SMTP (Authentication → SMTP).

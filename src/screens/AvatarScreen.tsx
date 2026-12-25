@@ -6,7 +6,7 @@ import AvatarView from '../components/AvatarView';
 import Header from '../components/Header';
 import { Button, Card, Chip, ErrorText, Muted } from '../components/ui';
 import { EXTRAS, REWARD_EXTRA, HAIR_COLORS, HAIR_STYLES, SHIRTS, SKINS } from '../lib/avatar';
-import { saveProfile, uploadAvatarImage } from '../lib/backend';
+import { saveProfile } from '../lib/backend';
 import { analyzePhoto } from '../lib/photoAvatar';
 import { pickPhoto } from '../lib/photos';
 import { useApp } from '../state';
@@ -54,7 +54,7 @@ export default function AvatarScreen() {
         // Bez nové fotky zůstává dosavadní obrázek postavy.
         const keepOld = !face && app.avatar.photo;
         const shot = keepOld ? null : model.current?.snapshot();
-        photo = shot ? await uploadAvatarImage(shot) : (app.avatar.photo ?? null);
+        photo = shot || (app.avatar.photo ?? null);
       }
       await saveProfile({ avatar: { ...avatar, photo }, nickname: nickname !== app.profile?.nickname ? nickname : undefined });
       await app.refresh();

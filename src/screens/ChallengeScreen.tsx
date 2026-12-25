@@ -29,7 +29,11 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
 
   useEffect(() => {
     if (!challenge) loadCustomChallenges(spotId).then((list) => setChallenge(list.find((c) => c.id === challengeId) ?? null));
-    loadSpotResults(spotId).then(setResults).catch(() => {});
+    // Výsledky ostatních se dotahují, dokud je výzva otevřená.
+    const load = () => loadSpotResults(spotId).then(setResults).catch(() => {});
+    load();
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
   }, [spotId, challengeId]);
 
   const [videos, setVideos] = useState<Video[]>([]);

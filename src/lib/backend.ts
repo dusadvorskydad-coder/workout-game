@@ -34,15 +34,21 @@ export let serverDown = false;
 
 let connecting: Promise<void> | null = null;
 /**
- * Ověří, že server odpovídá. Když ne (výpadek, pozastavený projekt), přepne aplikaci
- * do místního režimu, aby šla používat i tak.
+ * Ověří, že server odpovídá a je celý nastavený (databáze ze setup.sql a anonymní přihlášení).
+ * Když ne, přepne aplikaci do místního režimu, aby šla používat i tak.
  */
 export function connect(): Promise<void> {
   if (!supabase || !url || !key) return Promise.resolve();
   connecting ??= (async () => {
     try {
-      const res = await fetch(`${url}/auth/v1/health`, { headers: { apikey: key }, signal: AbortSignal.timeout(7000) });
-      if (res.status >= 500) throw new Error(String(res.status));
+      const ask = async (path: string, init: RequestInit = {}) => {
+        const res = await fetch(url + path, { ...init, headers: { apikey: key, 'content-type': 'application/json' }, signal: AbortSignal.timeout(7000) });
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json();
+      };
+      const [settings, version] = await Promise.all([ask('/auth/v1/settings'), ask('/rest/v1/rpc/app_version', { method: 'POST', body: '{}' })]);
+      if (!(version >= 3)) throw new Error('version');
+      if (!settings?.external?.anonymous_users && !(await supabase!.auth.getSession()).data.session) throw new Error('anonymous');
     } catch {
       supabase = null;
       isOnline = false;
@@ -74,12 +80,19 @@ async function localGet<T>(name: string, fallback: T): Promise<T> {
 }
 async function localSet(name: string, value: unknown) {
   await AsyncStorage.setItem(LOCAL + name, JSON.stringify(value));
+  // Co se zapíše bez serveru, se při dalším spojení pošle.
+  if (!supabase && ACTIVITY_KEYS.includes(name)) await AsyncStorage.setItem(LOCAL + 'unsent', 'true');
 }
+const ACTIVITY_KEYS = ['checkins', 'results', 'ratings', 'runs'];
 const LOCAL_USER = 'local';
+type LocalProfile = { nickname: string; avatar: Avatar };
 
 // ---------- Účet ----------
 
 let userPromise: Promise<string> | null = null;
+/** Komu patří načtený účet; opakované hlášení o stejném přihlášení se pak přeskočí. */
+let currentId: string | null = null;
+let signingIn = false;
 
 /** Vrátí ID hráče; při prvním spuštění založí anonymní účet a profil. */
 export function ensureUser(): Promise<string> {
@@ -89,16 +102,25 @@ export function ensureUser(): Promise<string> {
       const { data: current } = await supabase.auth.getSession();
       let id = current.session?.user.id;
       if (!id) {
-        const { data, error } = await supabase.auth.signInAnonymously();
+        signingIn = true;
+        const { data, error } = await supabase.auth.signInAnonymously().finally(() => (signingIn = false));
         if (error || !data.user) throw new Error(`Nepodařilo se přihlásit. ${NET}`);
         id = data.user.id;
       }
+      currentId = id;
       const { data: profile } = await supabase.from('profiles').select('id').eq('id', id).maybeSingle();
       if (!profile) {
-        // Přezdívka musí být unikátní; při kolizi zkusí jinou.
-        for (let i = 0; i < 5; i++) {
-          const { error } = await supabase.from('profiles').insert({ id, nickname: randomNickname() });
-          if (!error || error.code !== '23505') break;
+        // Nový účet převezme přezdívku a postavičku z telefonu. Přezdívka musí být unikátní; při kolizi zkusí jinou.
+        const mine = await localGet<LocalProfile | null>('profile', null);
+        const wanted = mine?.nickname?.trim().slice(0, 20);
+        for (let i = 0; i < 6; i++) {
+          const nickname = !wanted || i > 3 ? randomNickname() : i === 0 ? wanted : `${wanted.slice(0, 17)}${Math.floor(10 + Math.random() * 90)}`;
+          const { error } = await supabase.from('profiles').insert({ id, nickname });
+          if (!error) {
+            if (mine?.avatar) await supabase.from('profiles').update({ avatar: { ...mine.avatar, photo: null } }).eq('id', id);
+            break;
+          }
+          if (error.code !== '23505') throw new Error(`Účet se nepodařilo založit. ${NET}`);
         }
       }
       return id;
@@ -125,10 +147,14 @@ export async function loadProfile(): Promise<Profile> {
     supabase.from('memberships').select('premium_until').eq('user_id', id).maybeSingle(),
   ]);
   if (error) throw new Error(`Profil se nepodařilo načíst. ${NET}`);
+  // Obrázek postavy s obličejem zůstává jen v telefonu.
+  const mine = await localGet<LocalProfile | null>('profile', null);
+  const avatar: Avatar = { ...DEFAULT_AVATAR, ...(data.avatar ?? {}), photo: mine?.avatar?.photo ?? null };
+  await localSet('profile', { nickname: data.nickname, avatar });
   return {
     id,
     nickname: data.nickname,
-    avatar: { ...DEFAULT_AVATAR, ...(data.avatar ?? {}) },
+    avatar,
     email: user.user?.email ?? null,
     premiumUntil: membership?.premium_until ?? null,
     isCoach: !!coach,
@@ -149,11 +175,13 @@ export async function saveProfile(change: { nickname?: string; avatar?: Avatar }
     return;
   }
   const id = await ensureUser();
-  const { error } = await supabase.from('profiles').update(change).eq('id', id);
+  const sent = change.avatar ? { ...change, avatar: { ...change.avatar, photo: null } } : change;
+  const { error } = await supabase.from('profiles').update(sent).eq('id', id);
   if (error) {
     if (error.code === '23505') throw new Error('Tahle přezdívka je obsazená, zvol jinou.');
     throw new Error(`Profil se nepodařilo uložit. ${NET}`);
   }
+  await localSet('profile', { ...(await localGet('profile', {})), ...change });
 }
 
 function redirectUrl(): string | undefined {
@@ -195,7 +223,8 @@ export async function signOut(): Promise<void> {
 
 export function onAuthChange(callback: () => void): () => void {
   if (!supabase) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((event) => {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    if (signingIn || (event === 'SIGNED_IN' && session?.user.id === currentId)) return;
     if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
       userPromise = null;
       callback();
@@ -295,17 +324,29 @@ export async function checkIn(spotId: string): Promise<boolean> {
 
 // ---------- Moje aktivita ----------
 
+async function localActivity(): Promise<Activity> {
+  const [checkins, results, ratings, runs] = await Promise.all([
+    localGet<CheckIn[]>('checkins', []),
+    localGet<Result[]>('results', []),
+    localGet<Rating[]>('ratings', []),
+    localGet<Run[]>('runs', []),
+  ]);
+  return { checkins, results, ratings, photos: [], runs, seasonWins: 0 };
+}
+
 export async function loadActivity(): Promise<Activity> {
-  if (!supabase) {
-    const [checkins, results, ratings] = await Promise.all([
-      localGet<CheckIn[]>('checkins', []),
-      localGet<Result[]>('results', []),
-      localGet<Rating[]>('ratings', []),
-    ]);
-    const runs = await localGet<Run[]>('runs', []);
-    return { checkins, results, ratings, photos: [], runs, seasonWins: 0 };
-  }
+  const local = await localActivity();
+  if (!supabase) return local;
   const id = await ensureUser();
+  // Postup zapsaný bez serveru se nejdřív pošle. Když to nejde, platí dál to, co je v telefonu.
+  if (await localGet('unsent', true)) {
+    const { checkins, results, ratings, runs } = local;
+    if (checkins.length + results.length + ratings.length + runs.length) {
+      const { error } = await supabase.rpc('import_progress', { p: { checkins, results, ratings, runs: runs.map((r) => ({ ...r, path: undefined })) } });
+      if (error) return local;
+    }
+    await localSet('unsent', false);
+  }
   const [c, r, ra, p, w, ru] = await Promise.all([
     supabase.from('checkins').select('spot_id, day, created_at').eq('user_id', id).limit(5000),
     supabase.from('results').select(RESULT_COLUMNS).eq('user_id', id).limit(5000),
@@ -314,15 +355,22 @@ export async function loadActivity(): Promise<Activity> {
     supabase.rpc('season_wins', { uid: id }),
     supabase.from('runs').select('id, started_at, duration_s, distance_m, route_id').eq('user_id', id).order('started_at', { ascending: false }).limit(500),
   ]);
-  if (c.error || r.error || ra.error || p.error) throw new Error(`Aktivitu se nepodařilo načíst. ${NET}`);
-  return {
+  if (c.error || r.error || ra.error || p.error || ru.error) throw new Error(`Aktivitu se nepodařilo načíst. ${NET}`);
+  // Trasy běhů zná jen telefon, kde se běželo.
+  const paths = new Map(local.runs.map((x) => [Date.parse(x.at), x.path]));
+  const activity: Activity = {
     checkins: c.data.map((x) => ({ spotId: x.spot_id, day: x.day, at: x.created_at })),
     results: (r.data as unknown as ResultRow[]).map(toResult),
     ratings: ra.data.map((x) => ({ spotId: x.spot_id, stars: x.stars })),
     photos: p.data.map(toPhoto),
-    runs: (ru.data ?? []).map((x) => ({ id: String(x.id), at: x.started_at, durationS: x.duration_s, distanceM: x.distance_m, routeId: x.route_id, path: [] })),
+    runs: (ru.data ?? []).map((x) => ({ id: String(x.id), at: x.started_at, durationS: x.duration_s, distanceM: x.distance_m, routeId: x.route_id, path: paths.get(Date.parse(x.started_at)) ?? [] })),
     seasonWins: typeof w.data === 'number' ? w.data : 0,
   };
+  // Kopie v telefonu, aby byl postup vidět i při výpadku serveru.
+  try {
+    for (const k of ['checkins', 'results', 'ratings', 'runs'] as const) await localSet(k, activity[k]);
+  } catch {}
+  return activity;
 }
 
 // ---------- Hodnocení ----------
@@ -384,7 +432,10 @@ async function toSmallDataUrl(uri: string, max = 900): Promise<string> {
 }
 
 export async function loadPhotos(spotId: string): Promise<Photo[]> {
-  if (!supabase) return (await localGet<LocalPhoto[]>('photos', [])).filter((p) => p.spotId === spotId).reverse();
+  // Fotky pořízené bez serveru zůstávají jen v telefonu, samy se nezveřejní.
+  const mine = (await localGet<LocalPhoto[]>('photos', [])).filter((p) => p.spotId === spotId).reverse();
+  if (!supabase) return mine;
+  const me = await ensureUser();
   const { data, error } = await supabase
     .from('photos')
     .select('id, spot_id, path, user_id, created_at')
@@ -392,7 +443,7 @@ export async function loadPhotos(spotId: string): Promise<Photo[]> {
     .order('created_at', { ascending: false })
     .limit(30);
   if (error) throw new Error(`Fotky se nepodařilo načíst. ${NET}`);
-  return data.map(toPhoto);
+  return [...data.map(toPhoto), ...mine.map((p) => ({ ...p, userId: me }))];
 }
 
 /** Nahraje fotku (už zmenšenou JPEG) ke hřišti. */
@@ -443,7 +494,7 @@ export async function loadIntake(): Promise<Answers | null> {
   const id = await ensureUser();
   const { data, error } = await supabase.from('coach_intake').select('answers').eq('user_id', id).maybeSingle();
   if (error) throw new Error(`Dotazník se nepodařilo načíst. ${NET}`);
-  return (data?.answers as Answers) ?? null;
+  return (data?.answers as Answers) ?? localGet<Answers | null>('intake', null);
 }
 
 export async function saveIntake(answers: Answers): Promise<void> {
@@ -624,10 +675,11 @@ function toUserSpot(r: UserSpotRow): Spot {
 
 export async function loadUserSpots(): Promise<Spot[]> {
   await connect();
-  if (!supabase) return (await localGet<UserSpotRow[]>('user-spots', [])).map(toUserSpot);
+  const mine = (await localGet<UserSpotRow[]>('user-spots', [])).map(toUserSpot);
+  if (!supabase) return mine;
   const { data, error } = await supabase.from('user_spots').select('id, name, city, lat, lon, equipment, note').limit(5000);
-  if (error) return [];
-  return (data as UserSpotRow[]).map(toUserSpot);
+  if (error) return mine;
+  return [...(data as UserSpotRow[]).map(toUserSpot), ...mine];
 }
 
 export async function addUserSpot(input: { name: string; city: string | null; lat: number; lon: number; equipment: string[]; note: string }): Promise<Spot> {
@@ -648,17 +700,6 @@ export async function addUserSpot(input: { name: string; city: string | null; la
     throw new Error(`Hřiště se nepodařilo uložit. ${NET}`);
   }
   return toUserSpot(data as UserSpotRow);
-}
-
-/** Nahraje obrázek avatara (PNG jako data URL) a vrátí jeho veřejnou adresu. */
-export async function uploadAvatarImage(dataUrl: string): Promise<string> {
-  if (!supabase) return dataUrl; // místní režim: obrázek zůstane v telefonu
-  const id = await ensureUser();
-  const blob = await (await fetch(dataUrl)).blob();
-  const path = `${id}/avatar/${Date.now()}.png`;
-  const upload = await supabase.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: 'image/png' });
-  if (upload.error) throw new Error(`Avatar se nepodařilo nahrát. ${NET}`);
-  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
 export type SpotPreview = { photo: string | null; rating: number | null; ratings: number };
@@ -726,20 +767,18 @@ type VideoMeta = Omit<Video, 'url'>;
 
 /** Videa na hřišti (ukázky i důkazy výsledků), nejnovější první. */
 export async function loadVideos(spotId: string, challengeId?: string): Promise<Video[]> {
-  if (!supabase) {
-    const all = (await localGet<VideoMeta[]>('videos', [])).filter((v) => v.spotId === spotId && (!challengeId || v.challengeId === challengeId));
-    const out: Video[] = [];
-    for (const v of all.reverse()) {
-      const url = Platform.OS === 'web' ? await localVideoUrl(v.id) : null;
-      if (url) out.push({ ...v, url });
-    }
-    return out;
+  const all = (await localGet<VideoMeta[]>('videos', [])).filter((v) => v.spotId === spotId && (!challengeId || v.challengeId === challengeId));
+  const mine: Video[] = [];
+  for (const v of all.reverse()) {
+    const url = Platform.OS === 'web' ? await localVideoUrl(v.id) : null;
+    if (url) mine.push({ ...v, url });
   }
+  if (!supabase) return mine;
   let q = supabase.from('videos').select('id, spot_id, challenge_id, result_id, path, user_id, caption, duration_s, created_at, profiles(nickname)').eq('spot_id', spotId);
   if (challengeId) q = q.eq('challenge_id', challengeId);
   const { data, error } = await q.order('created_at', { ascending: false }).limit(30);
   if (error) throw new Error(`Videa se nepodařilo načíst. ${NET}`);
-  return (data ?? []).map((r: any) => ({
+  const shared = (data ?? []).map((r: any) => ({
     id: r.id,
     spotId: r.spot_id,
     challengeId: r.challenge_id,
@@ -751,6 +790,7 @@ export async function loadVideos(spotId: string, challengeId?: string): Promise<
     durationS: r.duration_s,
     at: r.created_at,
   }));
+  return [...shared, ...mine];
 }
 
 /** Nahraje video k hřišti, případně jako důkaz výsledku. */
