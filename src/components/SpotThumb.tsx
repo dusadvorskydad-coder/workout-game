@@ -39,7 +39,7 @@ export default function SpotThumb({ lat, lon, width, height, meters = 70, photo,
     return (
       <View style={[{ width, height, overflow: 'hidden', backgroundColor: colors.cardAlt }, style]}>
         <Image source={{ uri: photo }} style={{ width, height }} resizeMode="cover" accessibilityLabel="Fotka hřiště" />
-        {label && <Text style={styles.badge}>📷 foto</Text>}
+        {label && <Text style={styles.badge}>foto</Text>}
       </View>
     );
   }
@@ -84,9 +84,9 @@ const styles = StyleSheet.create({
     borderColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(182,242,60,0.25)',
+    backgroundColor: 'rgba(255,255,255,0.3)',
   },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#b6f23c' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
   badge: {
     position: 'absolute',
     right: 4,

@@ -169,10 +169,11 @@ function useAppState() {
   const quests = useMemo(() => {
     if (!questState?.difficulty) return [];
     return dailyQuests(profile?.id ?? 'host', questState.difficulty, questState.day).map((q) => {
-      const progress = questProgress(q, activity, questState.home, questState.day);
+      const walked = q.walkCounts ? walks.filter((w) => w.day === questState.day).reduce((s, w) => s + (w.distanceM ?? 0), 0) : 0;
+      const progress = questProgress(q, activity, questState.home, questState.day) + walked;
       return { ...q, progress, done: progress >= q.target, claimed: questState.claimed.includes(q.id) };
     });
-  }, [questState, activity, profile?.id]);
+  }, [questState, activity, profile?.id, walks]);
   const setDifficulty = useCallback((d: Difficulty) => updateQuests((s) => ({ ...s, difficulty: d })), [updateQuests]);
   const addHomeReps = useCallback((questId: string, n: number) => updateQuests((s) => ({ ...s, home: { ...s.home, [questId]: Math.max(0, (s.home[questId] ?? 0) + n) } })), [updateQuests]);
   const claimQuest = useCallback(
@@ -220,6 +221,7 @@ function useAppState() {
       if (applySpotNames({ [id]: name })) setSpotsVersion((v) => v + 1);
     },
     quests,
+    questState,
     questsReady: questState != null,
     difficulty: questState?.difficulty ?? null,
     setDifficulty,

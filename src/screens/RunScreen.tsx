@@ -219,7 +219,7 @@ export default function RunScreen() {
         <View style={styles.voiceRow}>
           <Icon name="headphones" size={20} color={colors.muted} />
           <Text style={styles.voiceText}>Hlasové hlášení každý kilometr (i do sluchátek)</Text>
-          <Switch value={voice} onValueChange={setVoice} trackColor={{ true: colors.accent, false: colors.cardAlt }} />
+          <Switch value={voice} onValueChange={setVoice} trackColor={{ true: colors.accent, false: colors.border }} thumbColor="#ffffff" {...({ activeThumbColor: '#ffffff' } as object)} />
         </View>
       </Card>
 
@@ -287,7 +287,7 @@ function Stat({ value, label, big }: { value: string; label: string; big?: boole
 const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 30, fontWeight: '900', marginBottom: 2 },
   startCard: { marginTop: 16, alignItems: 'stretch' },
-  cardLabel: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
+  cardLabel: { color: colors.accent, fontSize: 12, fontWeight: '800' },
   cardTitle: { color: colors.text, fontSize: 18, fontWeight: '900', marginBottom: 4 },
   routeStop: { color: colors.text, fontSize: 14, marginTop: 4 },
   startBtn: {
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     marginVertical: 20,
     ...shadow,
   },
-  startText: { color: colors.accentText, fontWeight: '900', fontSize: 20, letterSpacing: 2 },
+  startText: { color: colors.accentText, fontWeight: '900', fontSize: 20 },
   voiceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   voiceText: { color: colors.text, flex: 1, fontSize: 14 },
   routeRow: {

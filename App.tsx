@@ -115,9 +115,8 @@ function Shell() {
             const active = app.tab === t.id;
             return (
               <Pressable key={t.id} onPress={() => app.goTab(t.id)} style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={t.label}>
-                <View style={[styles.tabIcon, active && styles.tabIconActive]}>
-                  <Icon name={t.icon} size={22} color={active ? colors.accentText : colors.muted} />
-                </View>
+                <View style={[styles.tabMark, active && { backgroundColor: colors.accent }]} />
+                <Icon name={t.icon} size={24} color={active ? colors.accent : colors.muted} />
                 <Text style={[styles.tabLabel, active && { color: colors.text }]}>{t.label}</Text>
               </Pressable>
             );
@@ -154,16 +153,15 @@ const styles = StyleSheet.create({
   hidden: { opacity: 0, pointerEvents: 'none', zIndex: -1 },
   tabs: { flexDirection: 'row', backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 },
   tab: { flex: 1, alignItems: 'center', gap: 2 },
-  tabIcon: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  tabIconActive: { backgroundColor: colors.accent },
-  tabLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  tabMark: { position: 'absolute', top: -9, width: 36, height: 3 },
+  tabLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   toasts: { position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 8 },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: alpha(colors.cardAlt, 0.97),
-    borderRadius: 18,
+    borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderWidth: 1,

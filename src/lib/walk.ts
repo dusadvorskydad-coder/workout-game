@@ -47,7 +47,7 @@ export function progressOnPath(path: [number, number][], p: LL): { remainingM: n
 
 // ---------- Body ----------
 export const WALK_XP = { per100m: 2, maxDistanceXp: 40, arrive: 20, speedBonus: 30 };
-export type WalkRecord = { spotId: string; day: string; xp: number };
+export type WalkRecord = { spotId: string; day: string; xp: number; distanceM?: number };
 const KEY = 'workout-game/v2/walks';
 
 export async function loadWalks(): Promise<WalkRecord[]> {

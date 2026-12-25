@@ -97,18 +97,18 @@ export default function MapScreen() {
           </View>
         </Pressable>
         <View style={styles.streak} accessibilityLabel={`Série ${app.streaks.current} dní`}>
-          <Icon name="fire" size={20} color={app.streaks.current > 0 ? '#ff8a3d' : colors.muted} />
+          <Icon name="fire" size={20} color={app.streaks.current > 0 ? colors.accent : colors.muted} />
           <Text style={styles.streakText}>{app.streaks.current}</Text>
         </View>
         <Pressable
           style={styles.questPill}
           onPress={() => app.push({ name: 'quests' })}
           accessibilityRole="button"
-          accessibilityLabel={app.difficulty ? `Denní questy, splněno ${questsDone} ze ${app.quests.length}` : 'Nastavit denní questy'}
+          accessibilityLabel={app.difficulty ? `Dnes, splněno ${questsDone} ze ${app.quests.length}` : 'Nastavit denní úkoly'}
         >
-          <Icon name="star-four-points" size={18} color={questsUnclaimed ? colors.accentText : colors.gold} />
+          <Icon name="calendar-check" size={18} color={questsUnclaimed ? colors.accentText : colors.text} />
           <Text style={[styles.streakText, questsUnclaimed && { color: colors.accentText }]}>
-            {app.difficulty ? `${questsDone}/${app.quests.length}` : 'Questy'}
+            {app.difficulty ? `Dnes ${questsDone}/${app.quests.length}` : 'Dnes'}
           </Text>
           {questsUnclaimed && <View style={styles.questBg} />}
         </Pressable>
@@ -127,7 +127,7 @@ export default function MapScreen() {
           <Pressable
             key={p.spot.id}
             onPress={() => setSelectedId(p.spot.id)}
-            style={[styles.pointer, { left: x - 60, top: y - 22 }]}
+            style={[styles.pointer, { left: Math.max(8, Math.min(W - 156, x - 74)), top: y - 22 }]}
             accessibilityRole="button"
             accessibilityLabel={`${p.spot.name}, ${formatDistance(p.d)}`}
           >
@@ -208,30 +208,28 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   pointer: {
     position: 'absolute',
-    width: 120,
+    width: 148,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     padding: 5,
     paddingRight: 8,
-    borderRadius: 22,
-    backgroundColor: alpha(colors.card, 0.9),
+    borderRadius: radius.md,
+    backgroundColor: alpha(colors.card, 0.95),
     borderWidth: 1,
     borderColor: colors.border,
   },
   arrow: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   pointerDist: { color: colors.text, fontWeight: '900', fontSize: 13 },
-  pointerName: { color: colors.muted, fontSize: 10 },
+  pointerName: { color: colors.muted, fontSize: 12 },
   questPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: alpha(colors.card, 0.92),
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: alpha(colors.bg, 0.94),
     marginLeft: 8,
     overflow: 'hidden',
   },
@@ -241,8 +239,8 @@ const styles = StyleSheet.create({
   player: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: alpha(colors.bg, 0.88),
-    borderRadius: radius.pill,
+    backgroundColor: alpha(colors.bg, 0.94),
+    borderRadius: radius.md,
     paddingVertical: 6,
     paddingLeft: 6,
     paddingRight: 16,
@@ -264,15 +262,15 @@ const styles = StyleSheet.create({
   },
   levelBadgeText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   nick: { color: colors.text, fontWeight: '800', fontSize: 14, marginBottom: 4 },
-  xpText: { color: colors.muted, fontSize: 10, marginTop: 2 },
+  xpText: { color: colors.muted, fontSize: 12, marginTop: 2 },
   streak: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: alpha(colors.bg, 0.88),
-    borderRadius: radius.pill,
+    backgroundColor: alpha(colors.bg, 0.94),
+    borderRadius: radius.md,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    height: 44,
     ...shadow,
   },
   streakText: { color: colors.text, fontWeight: '900', fontSize: 16 },
@@ -280,7 +278,7 @@ const styles = StyleSheet.create({
   round: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: radius.md,
     backgroundColor: alpha(colors.bg, 0.9),
     alignItems: 'center',
     justifyContent: 'center',

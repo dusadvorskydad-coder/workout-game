@@ -86,7 +86,7 @@ export function ClientScreen({ clientId }: { clientId: string }) {
               <Muted>{rec.focus}</Muted>
               {rec.cautions.map((c) => (
                 <Text key={c} style={{ color: colors.gold, marginTop: 6 }}>
-                  ⚠ {c}
+                  Pozor: {c}
                 </Text>
               ))}
             </Card>

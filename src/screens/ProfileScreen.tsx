@@ -39,7 +39,7 @@ export default function ProfileScreen() {
       {app.loadError && <Muted style={{ color: colors.danger, marginTop: 10 }}>{app.loadError}</Muted>}
 
       <View style={styles.stats}>
-        <Stat icon="fire" color="#ff8a3d" value={app.streaks.current} label="dní v řadě" />
+        <Stat icon="fire" color={colors.accent} value={app.streaks.current} label="dní v řadě" />
         <Stat icon="map-marker-check" color={colors.accent} value={app.visitedIds.size} label="hřišť" />
         <Stat icon="trophy" color={colors.gold} value={app.activity.results.filter((r) => r.verified).length} label="výsledků" />
         <Stat icon="run" color={colors.water} value={Math.floor(app.activity.runs.reduce((s, r) => s + r.distanceM, 0) / 1000)} label="km" />
@@ -112,7 +112,7 @@ export default function ProfileScreen() {
                 <Text style={{ color: p.muted, fontSize: 11 }}>Level 4 · 320 XP</Text>
               </View>
               <View style={[styles.themeBtn, { backgroundColor: p.accent }]}>
-                <Text style={{ color: p.accentText, fontWeight: '900', fontSize: 12 }}>{active ? '✓ Vybráno' : 'Vybrat'}</Text>
+                <Text style={{ color: p.accentText, fontWeight: '900', fontSize: 12 }}>{active ? 'Vybráno' : 'Vybrat'}</Text>
               </View>
             </Pressable>
           );

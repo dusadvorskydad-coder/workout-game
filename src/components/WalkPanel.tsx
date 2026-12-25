@@ -61,7 +61,7 @@ export default function WalkPanel() {
   if (arrived) {
     return (
       <View style={[styles.card, { borderColor: colors.accent }]}>
-        <Text style={styles.big}>🎉 Jsi na místě!</Text>
+        <Text style={styles.big}>Jsi na místě</Text>
         <Text style={styles.title}>{spot.name}</Text>
         {arrived.xp > 0 && <Text style={styles.xp}>+{arrived.xp} XP</Text>}
         {arrived.parts.map((p) => (
@@ -70,10 +70,10 @@ export default function WalkPanel() {
           </Text>
         ))}
         <Button
-          title="Check-in a cvičit"
+          title="Otevřít hřiště a dát check-in"
           icon="map-marker-check"
           onPress={() => {
-            app.finishWalk(arrived.repeat ? null : { spotId: spot.id, day: pragueDay(), xp: arrived.xp });
+            app.finishWalk(arrived.repeat ? null : { spotId: spot.id, day: pragueDay(), xp: arrived.xp, distanceM: Math.round(walk.startM) });
             if (!arrived.repeat) app.toast(`Došel jsi na hřiště`, { xp: arrived.xp, icon: 'walk' });
             app.push({ name: 'spot', spotId: spot.id });
           }}
@@ -124,9 +124,9 @@ function Stat({ value, label, color }: { value: string; label: string; color?: s
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: alpha(colors.card, 0.97), borderRadius: radius.lg, padding: 14, borderWidth: 1, borderColor: colors.border, ...shadow },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, borderWidth: 1, borderColor: colors.border, ...shadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  label: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  label: { color: colors.accent, fontSize: 12, fontWeight: '800', },
   title: { color: colors.text, fontSize: 18, fontWeight: '900' },
   close: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', marginVertical: 12 },

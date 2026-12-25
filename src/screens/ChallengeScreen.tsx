@@ -124,9 +124,9 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
           <ErrorText>{error}</ErrorText>
           {lastSaved && !videoOf(lastSaved.id) && (
             <View style={styles.proof}>
-              <Text style={styles.proofTitle}>🎥 Přidej video jako důkaz</Text>
+              <Text style={styles.proofTitle}>Přidej video jako důkaz</Text>
               <Muted style={{ marginBottom: 8, fontSize: 12 }}>
-                Výsledek {formatValue(challenge, lastSaved.value)} bude v žebříčku s ▶ a ostatní uvidí, že je poctivý.
+                Výsledek {formatValue(challenge, lastSaved.value)} bude mít v žebříčku tlačítko pro přehrání, ať ostatní vidí, že je poctivý.
               </Muted>
               <VideoUpload
                 spotId={spot.id}
@@ -151,7 +151,7 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
             const me = r.userId === app.profile?.id;
             return (
               <View key={r.id} style={[styles.rank, me && { borderColor: colors.accent }]}>
-                <Text style={[styles.rankNo, i === 0 && { color: colors.gold }]}>{i === 0 ? '👑' : `${i + 1}.`}</Text>
+                <Text style={[styles.rankNo, i === 0 && { color: colors.gold }]}>{`${i + 1}.`}</Text>
                 {me && <AvatarView avatar={app.avatar} size={28} />}
                 <Text style={styles.rankName} numberOfLines={1}>
                   {r.nickname}
@@ -168,7 +168,7 @@ export default function ChallengeScreen({ spotId, challengeId }: { spotId: strin
             );
           })
         )}
-        <Muted style={{ marginTop: 8, fontSize: 12 }}>Vítěz měsíce na každém hřišti dostane odměnu. Ověřené výsledky mají zelenou značku.</Muted>
+        <Muted style={{ marginTop: 8, fontSize: 12 }}>Vítěz měsíce na každém hřišti dostane odměnu. Ověřené výsledky mají značku ověření.</Muted>
 
         <VideoPlayer video={playing} onClose={() => setPlaying(null)} />
         {videos.length > 0 && (

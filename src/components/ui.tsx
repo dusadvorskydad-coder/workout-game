@@ -29,7 +29,7 @@ export function Button({ title, onPress, icon, variant = 'primary', disabled, lo
     danger: colors.danger,
     afa: colors.afa,
   }[variant];
-  const fg = variant === 'primary' ? colors.accentText : variant === 'danger' ? '#2a0703' : colors.text;
+  const fg = variant === 'primary' ? colors.accentText : variant === 'danger' ? (colors.dark ? '#2a0703' : '#ffffff') : variant === 'afa' ? '#ffffff' : colors.text;
   return (
     <Pressable
       onPress={onPress}
@@ -145,14 +145,14 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export const styles = StyleSheet.create({
   button: {
     minHeight: 50,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  buttonSmall: { minHeight: 38, paddingHorizontal: 14 },
+  buttonSmall: { minHeight: 44, paddingHorizontal: 14 },
   buttonText: { fontSize: 16, fontWeight: '800' },
   buttonTextSmall: { fontSize: 14 },
   card: {
@@ -163,14 +163,14 @@ export const styles = StyleSheet.create({
     padding: 16,
   },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 26, marginBottom: 10 },
-  section: { color: colors.text, fontSize: 19, fontWeight: '800' },
+  section: { color: colors.text, fontSize: 20, fontWeight: '800' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
     backgroundColor: colors.cardAlt,
     borderWidth: 1,
     borderColor: colors.border,

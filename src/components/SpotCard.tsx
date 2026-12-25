@@ -97,7 +97,7 @@ export default function SpotCard({ spot, distance, label, visited, onOpen, onSho
 const styles = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.border, ...shadow },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  label: { color: colors.accent, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 2 },
+  label: { color: colors.accent, fontSize: 12, fontWeight: '800', marginBottom: 2 },
   name: { color: colors.text, fontSize: 19, fontWeight: '900' },
   place: { color: colors.muted, fontSize: 13, marginTop: 2 },
   visited: { paddingTop: 2 },

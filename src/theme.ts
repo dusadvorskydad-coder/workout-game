@@ -21,9 +21,15 @@ export type Palette = {
   dark: boolean;
 };
 
-export type ThemeId = 'tma' | 'svetly' | 'modrocerveny' | 'ocean' | 'les' | 'zapad' | 'kontrast' | 'fialovy';
+export type ThemeId = 'stezka' | 'tma' | 'svetly' | 'modrocerveny' | 'ocean' | 'les' | 'zapad' | 'kontrast' | 'fialovy';
 
 export const THEMES: { id: ThemeId; name: string; palette: Palette }[] = [
+  {
+    // Výchozí: barvy skutečné fit stezky (červená z cedule a hrazd, zelená ze sloupků).
+    id: 'stezka',
+    name: 'Fit stezka',
+    palette: { bg: '#edf0ea', card: '#ffffff', cardAlt: '#e1e6dc', border: '#c6cec1', text: '#16201a', muted: '#526058', accent: '#a5243b', accentText: '#ffffff', danger: '#b83a00', gold: '#8a5a00', xp: '#1c5f47', water: '#0b679d', afa: '#c4121a', dark: false },
+  },
   {
     id: 'tma',
     name: 'Noční hřiště',
@@ -73,11 +79,16 @@ function initialTheme(): ThemeId {
     const id = localStorage.getItem(STORAGE_KEY) as ThemeId | null;
     if (id && THEMES.some((t) => t.id === id)) return id;
   }
-  return 'tma';
+  return 'stezka';
 }
 
 export const themeId: ThemeId = initialTheme();
 export const colors: Palette = { ...THEMES.find((t) => t.id === themeId)!.palette };
+
+// Barva lišty prohlížeče podle motivu.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors.bg);
+}
 
 /** Uloží motiv a na webu znovu načte stránku, aby se přebarvilo všechno. */
 export function chooseTheme(id: ThemeId) {
@@ -93,7 +104,7 @@ export function alpha(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-export const radius = { sm: 10, md: 16, lg: 24, pill: 999 };
+export const radius = { sm: 6, md: 10, lg: 14, pill: 999 };
 
 export const shadow = {
   shadowColor: '#000',

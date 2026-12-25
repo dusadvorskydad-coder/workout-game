@@ -23,6 +23,8 @@ export type Quest = {
   target: number;
   unit: string;
   xp: number;
+  /** Počítá se i cesta pěšky na hřiště, nejen zaznamenaný běh. */
+  walkCounts?: boolean;
   /** Jen domácí úkoly: co se odklikává. */
   homeExercise?: string;
 };
@@ -38,7 +40,7 @@ const OUTDOOR: Template[] = [
 ];
 const RUN: Template[] = [
   (d) => ({ kind: 'run', title: `Uběhni ${pick(d, 1, 3, 6)} km`, icon: 'run-fast', target: pick(d, 1000, 3000, 6000), unit: 'm', xp: XP_BY[d] + 10 }),
-  (d) => ({ kind: 'run', title: `Doběhni nebo dojdi ${pick(d, 2, 4, 8)} km`, icon: 'walk', target: pick(d, 2000, 4000, 8000), unit: 'm', xp: XP_BY[d] }),
+  (d) => ({ kind: 'run', title: `Doběhni nebo dojdi ${pick(d, 2, 4, 8)} km`, icon: 'walk', target: pick(d, 2000, 4000, 8000), unit: 'm', xp: XP_BY[d], walkCounts: true }),
 ];
 const HOME: Template[] = [
   (d) => ({ kind: 'home', title: `${pick(d, 20, 50, 100)} kliků doma`, icon: 'home', target: pick(d, 20, 50, 100), unit: 'kliků', xp: XP_BY[d], homeExercise: 'pushup' }),
