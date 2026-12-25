@@ -4,6 +4,7 @@ import { DEFAULT_AVATAR, connect, loadActivity, loadProfile, loadSpotNames, load
 import { distanceM } from './lib/geo';
 import { badges, levelOf, streak, totalXp, type Badge } from './lib/game';
 import { useHeading } from './lib/useHeading';
+import { fetchWalkRoute, loadWalks, saveWalks, type WalkRecord, type WalkRoute } from './lib/walk';
 import { dailyQuests, loadQuestState, questProgress, questXp, saveQuestState, type Difficulty, type QuestState } from './lib/quests';
 import { useLocation, type LocationState } from './lib/useLocation';
 import type { Activity, Profile, Spot } from './types';
@@ -118,6 +119,40 @@ function useAppState() {
     setTab('run');
   }, []);
 
+  // ---------- Cesta na hřiště ve hře ----------
+  const [walk, setWalk] = useState<(WalkRoute & { spotId: string; startedAt: number; startM: number; targetS: number }) | null>(null);
+  const [walks, setWalks] = useState<WalkRecord[]>([]);
+  useEffect(() => {
+    loadWalks().then(setWalks);
+  }, []);
+  const startWalk = useCallback(async (spotId: string, from: { lat: number; lon: number }) => {
+    const spot = SPOTS_BY_ID.get(spotId);
+    if (!spot) return;
+    setStack([]);
+    setTab('map');
+    const r = await fetchWalkRoute(from, spot);
+    setWalk({ ...r, spotId, startedAt: Date.now(), startM: r.distanceM, targetS: Math.max(120, Math.round(r.durationS * 1.25)) });
+  }, []);
+  const rerouteWalk = useCallback(async (from: { lat: number; lon: number }) => {
+    setWalk((w) => {
+      if (!w) return w;
+      const spot = SPOTS_BY_ID.get(w.spotId);
+      if (spot) fetchWalkRoute(from, spot).then((r) => setWalk((cur) => (cur && cur.spotId === w.spotId ? { ...cur, path: r.path, real: r.real } : cur)));
+      return w;
+    });
+  }, []);
+  const finishWalk = useCallback((record: WalkRecord | null) => {
+    setWalk(null);
+    if (record) {
+      setWalks((all) => {
+        const next = [...all, record];
+        saveWalks(next);
+        return next;
+      });
+    }
+  }, []);
+  const walkXp = useMemo(() => walks.reduce((a, w) => a + w.xp, 0), [walks]);
+
   // ---------- Denní questy ----------
   const [questState, setQuestState] = useState<QuestState | null>(null);
   useEffect(() => {
@@ -146,7 +181,7 @@ function useAppState() {
     [updateQuests],
   );
 
-  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0), [activity, questState]);
+  const xp = useMemo(() => totalXp(activity) + (questState ? questXp(questState) : 0) + walkXp, [activity, questState, walkXp]);
   const level = useMemo(() => levelOf(xp), [xp]);
   const streaks = useMemo(() => streak(activity), [activity]);
   const badgeList: Badge[] = useMemo(() => badges(activity, SPOTS_BY_ID), [activity]);
@@ -176,6 +211,11 @@ function useAppState() {
     byDistance,
     spots,
     addSpots,
+    walk,
+    walks,
+    startWalk,
+    rerouteWalk,
+    finishWalk,
     renameSpot: (id: string, name: string) => {
       if (applySpotNames({ [id]: name })) setSpotsVersion((v) => v + 1);
     },

@@ -154,11 +154,18 @@ export default function GameMap(props: GameMapProps) {
       map.addSource('route', { type: 'geojson', data: line(latest.current.routeLine) });
       map.addSource('track', { type: 'geojson', data: line(latest.current.track) });
       map.addLayer({
+        id: 'route-casing',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#0b1110', 'line-width': 10, 'line-opacity': 0.55 },
+      });
+      map.addLayer({
         id: 'route',
         type: 'line',
         source: 'route',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': colors.bg, 'line-width': 5, 'line-dasharray': [1, 1.5], 'line-opacity': 0.75 },
+        paint: { 'line-color': colors.accent, 'line-width': 6 },
       });
       map.addLayer({
         id: 'track-casing',

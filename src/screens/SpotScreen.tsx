@@ -184,6 +184,14 @@ export default function SpotScreen({ spotId }: { spotId: string }) {
           </Card>
 
           <SectionTitle>Navigovat</SectionTitle>
+          {app.location.coords && (
+            <Button
+              title="Jdu tam (trasa a body ve hře)"
+              icon="walk"
+              onPress={() => app.startWalk(spot.id, app.location.coords!)}
+              style={{ marginBottom: 8 }}
+            />
+          )}
           <View style={styles.navRow}>
             <Button title="Mapy.com" icon="navigation-variant" variant="secondary" small onPress={() => openNavigation('mapy', spot)} style={{ flex: 1 }} />
             <Button title="Google" icon="google-maps" variant="secondary" small onPress={() => openNavigation('google', spot)} style={{ flex: 1 }} />

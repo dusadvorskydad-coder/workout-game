@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AvatarView from '../components/AvatarView';
 import GameMap from '../components/GameMap';
 import SpotCard from '../components/SpotCard';
+import WalkPanel from '../components/WalkPanel';
 import { Icon, ProgressBar } from '../components/ui';
 import { bearingDeg, distanceM, formatDistance, isApple, openNavigation } from '../lib/geo';
 import { SPOTS_BY_ID, useApp } from '../state';
@@ -25,6 +26,12 @@ export default function MapScreen() {
   const pointers = useMemo(() => {
     if (!pos || !app.byDistance) return [];
     const bearing = app.compass.heading ?? mapBearing;
+    if (app.walk) {
+      const t = SPOTS_BY_ID.get(app.walk.spotId);
+      if (!t) return [];
+      const d = distanceM(pos, t);
+      return d > 120 ? [{ spot: t, d, angle: ((bearingDeg(pos, t) - bearing) * Math.PI) / 180 }] : [];
+    }
     return app.byDistance
       .filter((x) => x.d > 250)
       .slice(0, 8)
@@ -32,7 +39,7 @@ export default function MapScreen() {
       // Šipky stejným směrem by se překrývaly: nech jen tu bližší.
       .filter((x, i, all) => !all.slice(0, i).some((o) => Math.abs(Math.atan2(Math.sin(x.angle - o.angle), Math.cos(x.angle - o.angle))) < 0.45))
       .slice(0, 3);
-  }, [app.byDistance, mapBearing, app.compass.heading]);
+  }, [app.byDistance, mapBearing, app.compass.heading, app.walk]);
 
   const nearest = app.byDistance?.[0] ?? null;
   const selected = selectedId ? SPOTS_BY_ID.get(selectedId) ?? null : null;
@@ -68,7 +75,8 @@ export default function MapScreen() {
         }}
         flyTo={null}
         onBearingChange={setMapBearing}
-        rangeM={NEARBY_M}
+        rangeM={app.walk ? undefined : NEARBY_M}
+        routeLine={app.walk?.path}
       />
 
       {/* Horní lišta: level, body a série */}
@@ -180,14 +188,15 @@ export default function MapScreen() {
             </Text>
           </Pressable>
         )}
-        {cardSpot && (
+        {app.walk && SPOTS_BY_ID.get(app.walk.spotId) && <WalkPanel />}
+        {!app.walk && cardSpot && (
           <SpotCard
             spot={cardSpot}
             distance={cardDistance}
             label={selected ? undefined : nearbyCount > 1 ? `Nejbližší hřiště · ${nearbyCount} do 3 km` : 'Nejbližší hřiště'}
             visited={app.visitedIds.has(cardSpot.id)}
             onOpen={() => app.push({ name: 'spot', spotId: cardSpot.id })}
-            onShow={() => openNavigation(isApple() ? 'apple' : 'mapy', cardSpot)}
+            onShow={pos ? () => app.startWalk(cardSpot.id, pos) : () => openNavigation(isApple() ? 'apple' : 'mapy', cardSpot)}
             onClose={selected ? () => setSelectedId(null) : undefined}
           />
         )}
