@@ -19,6 +19,8 @@ export type GameMapProps = {
   track?: [number, number][];
   /** Plánovaný okruh [lon, lat]. */
   routeLine?: [number, number][];
+  /** Nenápadně načrtnutá trasa k nejbližšímu hřišti. */
+  hintLine?: [number, number][];
   /** Poloměr okruhu kolem hráče v metrech (vykreslí kružnici). */
   rangeM?: number;
   /** Živý režim: mapa stojí na hráči, nejde posouvat ani zoomovat, jen otáčet tažením. */

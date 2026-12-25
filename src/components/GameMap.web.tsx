@@ -48,6 +48,7 @@ function toGeoJSON(props: Pick<GameMapProps, 'spots' | 'visitedIds' | 'selectedI
       geometry: { type: 'Point' as const, coordinates: [s.lon, s.lat] },
       properties: {
         id: s.id,
+        name: s.name,
         visited: props.visitedIds.has(s.id) ? 1 : 0,
         selected: s.id === props.selectedId ? 1 : 0,
         big: s.stationCount >= 5 ? 1 : 0,
@@ -101,6 +102,12 @@ export default function GameMap(props: GameMapProps) {
       'bottom-left',
     );
     mapRef.current = map;
+    // Autoři mapy: po chvíli se sbalí do „i“, ťuknutím se zase ukážou.
+    const foldCredit = setTimeout(() => {
+      const box = el.querySelector('.maplibregl-ctrl-attrib');
+      box?.classList.remove('maplibregl-compact-show');
+      box?.removeAttribute('open');
+    }, 6000);
 
     // Posun mapy rukou vypne sledování hráče.
     const stopFollow = (e: { originalEvent?: unknown }) => {
@@ -153,6 +160,8 @@ export default function GameMap(props: GameMapProps) {
       map.addLayer({ id: 'range-line', type: 'line', source: 'range', paint: { 'line-color': colors.accent, 'line-opacity': 0.55, 'line-width': 2, 'line-dasharray': [2, 2] } });
       map.addSource('route', { type: 'geojson', data: line(latest.current.routeLine) });
       map.addSource('track', { type: 'geojson', data: line(latest.current.track) });
+      map.addSource('hint', { type: 'geojson', data: line(latest.current.hintLine) });
+      map.addLayer({ id: 'hint', type: 'line', source: 'hint', layout: { 'line-join': 'round' }, paint: { 'line-color': colors.accent, 'line-width': 3, 'line-opacity': 0.75, 'line-dasharray': [2, 1.5] } });
       map.addLayer({
         id: 'route-casing',
         type: 'line',
@@ -254,6 +263,17 @@ export default function GameMap(props: GameMapProps) {
         },
       });
 
+      // Název přímo u hřiště na mapě.
+      map.addLayer({
+        id: 'spot-name',
+        type: 'symbol',
+        source: 'spots',
+        minzoom: 14,
+        filter: ['!', ['has', 'point_count']],
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 1.4], 'text-max-width': 9 },
+        paint: { 'text-color': colors.text, 'text-halo-color': colors.bg, 'text-halo-width': 2 },
+      });
+
       map.on('click', 'cluster', async (e) => {
         const f = e.features?.[0];
         if (!f) return;
@@ -284,6 +304,7 @@ export default function GameMap(props: GameMapProps) {
     const resize = new ResizeObserver(() => map.resize());
     resize.observe(el);
     return () => {
+      clearTimeout(foldCredit);
       resize.disconnect();
       ready.current = false;
       playerRef.current = null;
@@ -319,10 +340,11 @@ export default function GameMap(props: GameMapProps) {
       const line = (coords: [number, number][] = []) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords } });
       (map.getSource('track') as GeoJSONSource | undefined)?.setData(line(props.track));
       (map.getSource('route') as GeoJSONSource | undefined)?.setData(line(props.routeLine));
+      (map.getSource('hint') as GeoJSONSource | undefined)?.setData(line(props.hintLine));
     };
     if (ready.current) update();
     else map.once('load', update);
-  }, [props.track, props.routeLine]);
+  }, [props.track, props.routeLine, props.hintLine]);
 
   // Postavička hráče.
   useEffect(() => {

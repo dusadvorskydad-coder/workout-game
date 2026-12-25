@@ -27,7 +27,7 @@ export async function fetchWalkRoute(from: LL, to: LL): Promise<WalkRoute> {
 }
 
 /** Kolik zbývá po trase a jak daleko jsem od ní. */
-export function progressOnPath(path: [number, number][], p: LL): { remainingM: number; offRouteM: number } {
+export function progressOnPath(path: [number, number][], p: LL): { remainingM: number; offRouteM: number; index: number } {
   const kx = 111320 * Math.cos((p.lat * Math.PI) / 180);
   const ky = 110540;
   let best = { i: 0, t: 0, d: Infinity };
@@ -42,7 +42,7 @@ export function progressOnPath(path: [number, number][], p: LL): { remainingM: n
   const at = (k: number) => ({ lon: path[k][0], lat: path[k][1] });
   let rem = (1 - best.t) * distanceM(at(best.i - 1), at(best.i));
   for (let k = best.i; k < path.length - 1; k++) rem += distanceM(at(k), at(k + 1));
-  return { remainingM: rem + best.d, offRouteM: best.d };
+  return { remainingM: rem + best.d, offRouteM: best.d, index: best.i };
 }
 
 // ---------- Body ----------

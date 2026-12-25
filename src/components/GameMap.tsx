@@ -46,6 +46,9 @@ export default function GameMap(props: GameMapProps) {
       {props.position && props.rangeM ? (
         <Circle center={{ latitude: props.position.lat, longitude: props.position.lon }} radius={props.rangeM} strokeColor={colors.accent} fillColor={alpha(colors.accent, 0.05)} lineDashPattern={[6, 6]} />
       ) : null}
+      {props.hintLine && props.hintLine.length > 1 && (
+        <Polyline coordinates={props.hintLine.map(([lon, lat]) => ({ latitude: lat, longitude: lon }))} strokeColor={colors.accent} strokeWidth={3} lineDashPattern={[6, 8]} />
+      )}
       {props.routeLine && props.routeLine.length > 1 && (
         <Polyline coordinates={props.routeLine.map(([lon, lat]) => ({ latitude: lat, longitude: lon }))} strokeColor={colors.bg} strokeWidth={4} lineDashPattern={[6, 8]} />
       )}

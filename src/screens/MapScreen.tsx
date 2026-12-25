@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AvatarView from '../components/AvatarView';
 import GameMap from '../components/GameMap';
+import NearbyDrawer from '../components/NearbyDrawer';
 import SpotCard from '../components/SpotCard';
 import WalkPanel from '../components/WalkPanel';
 import { Icon, ProgressBar } from '../components/ui';
-import { bearingDeg, distanceM, formatDistance, isApple, openNavigation } from '../lib/geo';
+import { distanceM, isApple, openNavigation } from '../lib/geo';
+import { fetchWalkRoute, progressOnPath } from '../lib/walk';
 import { SPOTS_BY_ID, useApp } from '../state';
 import { colors, radius, shadow, alpha } from '../theme';
 
@@ -14,38 +16,41 @@ import { colors, radius, shadow, alpha } from '../theme';
 const CZ_CENTER = { lat: 49.8, lon: 15.5 };
 /** Okruh kolem hráče, ve kterém ukazujeme nejbližší hřiště. */
 const NEARBY_M = 3000;
+/** Co se vejde do seznamu v okolí. */
+const LIST_M = 10000;
 
 export default function MapScreen() {
   const app = useApp();
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const pos = app.location.coords;
-  const [mapBearing, setMapBearing] = useState(0);
-  const { width: W, height: H } = useWindowDimensions();
-  // Šipky k nejbližším hřištím mimo obrazovku (dál než ~250 m).
-  const pointers = useMemo(() => {
-    if (!pos || !app.byDistance) return [];
-    const bearing = app.compass.heading ?? mapBearing;
-    if (app.walk) {
-      const t = SPOTS_BY_ID.get(app.walk.spotId);
-      if (!t) return [];
-      const d = distanceM(pos, t);
-      return d > 120 ? [{ spot: t, d, angle: ((bearingDeg(pos, t) - bearing) * Math.PI) / 180 }] : [];
-    }
-    return app.byDistance
-      .filter((x) => x.d > 250)
-      .slice(0, 8)
-      .map((x) => ({ ...x, angle: ((bearingDeg(pos, x.spot) - bearing) * Math.PI) / 180 }))
-      // Šipky stejným směrem by se překrývaly: nech jen tu bližší.
-      .filter((x, i, all) => !all.slice(0, i).some((o) => Math.abs(Math.atan2(Math.sin(x.angle - o.angle), Math.cos(x.angle - o.angle))) < 0.45))
-      .slice(0, 3);
-  }, [app.byDistance, mapBearing, app.compass.heading, app.walk]);
-
   const nearest = app.byDistance?.[0] ?? null;
   const selected = selectedId ? SPOTS_BY_ID.get(selectedId) ?? null : null;
-  const cardSpot = selected ?? nearest?.spot ?? null;
-  const cardDistance = cardSpot && pos ? distanceM(pos, cardSpot) : null;
-  const nearbyCount = useMemo(() => app.byDistance?.filter((x) => x.d < NEARBY_M).length ?? 0, [app.byDistance]);
+  const [listOpen, setListOpen] = useState(false);
+  const nearby = useMemo(() => {
+    const all = app.byDistance ?? [];
+    const close = all.filter((x) => x.d < LIST_M);
+    return (close.length ? close : all.slice(0, 5)).slice(0, 30);
+  }, [app.byDistance]);
+
+  // Načrtnutá trasa k nejbližšímu hřišti. Nová se stahuje, jen když se změní cíl nebo z ní hráč sejde.
+  const [hint, setHint] = useState<{ spotId: string; path: [number, number][] } | null>(null);
+  const hintAsk = useRef({ spotId: '', at: 0 });
+  const target = nearest && nearest.d < LIST_M && nearest.d > 60 ? nearest.spot : null;
+  const hintNow = target && pos && hint?.spotId === target.id ? progressOnPath(hint.path, pos) : null;
+  const needHint = !app.walk && target != null && (hintNow == null || hintNow.offRouteM > 60);
+  useEffect(() => {
+    if (!needHint || !target || !pos) return;
+    const last = hintAsk.current;
+    if (last.spotId === target.id && Date.now() - last.at < 30000) return;
+    hintAsk.current = { spotId: target.id, at: Date.now() };
+    // Bez sítě přijde jen přímá čára, tu nekreslíme.
+    fetchWalkRoute(pos, target).then((r) => r.real && setHint({ spotId: target.id, path: r.path }));
+  }, [needHint, target?.id, pos]);
+  const hintLine = useMemo<[number, number][] | undefined>(
+    () => (!app.walk && hint && hintNow && pos ? [[pos.lon, pos.lat], ...hint.path.slice(hintNow.index)] : undefined),
+    [app.walk, hint, hintNow?.index, target?.id, pos],
+  );
 
   const initialCenter = pos ?? CZ_CENTER;
   const questsDone = app.quests.filter((q) => q.done).length;
@@ -74,9 +79,9 @@ export default function MapScreen() {
           setSelectedId(id);
         }}
         flyTo={null}
-        onBearingChange={setMapBearing}
         rangeM={app.walk ? undefined : NEARBY_M}
         routeLine={app.walk?.path}
+        hintLine={hintLine}
       />
 
       {/* Horní lišta: level, body a série */}
@@ -114,38 +119,11 @@ export default function MapScreen() {
         </Pressable>
       </View>
 
-      {/* Šipky k hřištím mimo obrazovku */}
-      {pointers.map((p) => {
-        // Bod na elipse kolem hráče (střed mapy), mimo horní lištu a spodní kartu.
-        const cx = W / 2;
-        const cy = H * 0.42;
-        const rx = W / 2 - 70;
-        const ry = H * 0.2;
-        const x = cx + Math.sin(p.angle) * rx;
-        const y = cy - Math.cos(p.angle) * ry;
-        return (
-          <Pressable
-            key={p.spot.id}
-            onPress={() => setSelectedId(p.spot.id)}
-            style={[styles.pointer, { left: Math.max(8, Math.min(W - 156, x - 74)), top: y - 22 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`${p.spot.name}, ${formatDistance(p.d)}`}
-          >
-            <View style={[styles.arrow, { transform: [{ rotate: `${p.angle}rad` }] }]}>
-              <Icon name="navigation" size={18} color={colors.accentText} />
-            </View>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.pointerDist}>{formatDistance(p.d)}</Text>
-              <Text style={styles.pointerName} numberOfLines={1}>
-                {p.spot.name}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
-
       {/* Tlačítka vpravo */}
       <View style={[styles.side, { top: insets.top + 80 }]}>
+        <Pressable onPress={() => setListOpen(true)} style={styles.round} accessibilityRole="button" accessibilityLabel="Hřiště v okolí">
+          <Icon name="map-marker-multiple" size={24} />
+        </Pressable>
         {app.compass.needsPermission && (
           <Pressable onPress={app.compass.enable} style={styles.round} accessibilityRole="button" accessibilityLabel="Zapnout kompas, mapa se bude otáčet podle tebe">
             <Icon name="compass-outline" size={24} />
@@ -189,39 +167,35 @@ export default function MapScreen() {
           </Pressable>
         )}
         {app.walk && SPOTS_BY_ID.get(app.walk.spotId) && <WalkPanel />}
-        {!app.walk && cardSpot && (
+        {!app.walk && selected && (
           <SpotCard
-            spot={cardSpot}
-            distance={cardDistance}
-            label={selected ? undefined : nearbyCount > 1 ? `Nejbližší hřiště · ${nearbyCount} do 3 km` : 'Nejbližší hřiště'}
-            visited={app.visitedIds.has(cardSpot.id)}
-            onOpen={() => app.push({ name: 'spot', spotId: cardSpot.id })}
-            onShow={pos ? () => app.startWalk(cardSpot.id, pos) : () => openNavigation(isApple() ? 'apple' : 'mapy', cardSpot)}
-            onClose={selected ? () => setSelectedId(null) : undefined}
+            spot={selected}
+            distance={pos ? distanceM(pos, selected) : null}
+            visited={app.visitedIds.has(selected.id)}
+            onOpen={() => app.push({ name: 'spot', spotId: selected.id })}
+            onShow={pos ? () => app.startWalk(selected.id, pos) : () => openNavigation(isApple() ? 'apple' : 'mapy', selected)}
+            onClose={() => setSelectedId(null)}
           />
         )}
       </View>
+
+      <NearbyDrawer
+        open={listOpen}
+        items={nearby}
+        visitedIds={app.visitedIds}
+        top={insets.top + 8}
+        onClose={() => setListOpen(false)}
+        onPick={(spot) => {
+          setListOpen(false);
+          if (app.walk) app.push({ name: 'spot', spotId: spot.id });
+          else setSelectedId(spot.id);
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pointer: {
-    position: 'absolute',
-    width: 148,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    padding: 5,
-    paddingRight: 8,
-    borderRadius: radius.md,
-    backgroundColor: alpha(colors.card, 0.95),
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  arrow: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
-  pointerDist: { color: colors.text, fontWeight: '900', fontSize: 13 },
-  pointerName: { color: colors.muted, fontSize: 12 },
   questPill: {
     flexDirection: 'row',
     alignItems: 'center',
