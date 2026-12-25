@@ -142,7 +142,7 @@ export default function GameMap(props: GameMapProps) {
         if (lastX == null || down.size !== 1) return;
         const dx = e.clientX - lastX;
         lastX = e.clientX;
-        if (latest.current.heading == null) map.setBearing(map.getBearing() - dx * 0.35);
+        if (latest.current.heading == null) map.setBearing(map.getBearing() + dx * 0.35);
       });
       window.addEventListener('pointerup', (e) => {
         down.delete(e.pointerId);
