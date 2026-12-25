@@ -36,7 +36,10 @@ export default function GameMap(props: GameMapProps) {
       }}
       onPanDrag={() => props.follow && props.onFollowChange(false)}
       scrollEnabled={!props.locked}
-      zoomEnabled={!props.locked}
+      zoomEnabled
+      minZoomLevel={props.locked ? 15.3 : undefined}
+      maxZoomLevel={props.locked ? 18.3 : undefined}
+      rotateEnabled
       pitchEnabled={!props.locked}
       onPress={() => props.onSelect(null)}
     >

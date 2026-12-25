@@ -12,6 +12,9 @@ const FOLLOW_ZOOM = 16.5;
 const FOLLOW_PITCH = 55;
 /** Pevné přiblížení v živém režimu: vidíš okolí zhruba na pár set metrů. */
 const LOCK_ZOOM = 16.6;
+/** Rozsah přiblížení v živém režimu (jako v Pokémon Go: trochu blíž a trochu dál). */
+const LOCK_MIN = 15.3;
+const LOCK_MAX = 18.3;
 
 const CSS = `
 .gm-player{position:relative;width:64px;height:64px;pointer-events:none}
@@ -85,7 +88,7 @@ export default function GameMap(props: GameMapProps) {
       center: [p.initialCenter.lon, p.initialCenter.lat],
       zoom: p.locked ? LOCK_ZOOM : p.position ? FOLLOW_ZOOM : 12,
       pitch: p.locked || p.position ? FOLLOW_PITCH : 0,
-      ...(p.locked ? { minZoom: LOCK_ZOOM, maxZoom: LOCK_ZOOM } : {}),
+      ...(p.locked ? { minZoom: LOCK_MIN, maxZoom: LOCK_MAX } : {}),
       maxPitch: 70,
       attributionControl: false,
       fadeDuration: 0,
@@ -106,24 +109,38 @@ export default function GameMap(props: GameMapProps) {
     map.on('rotate', () => latest.current.onBearingChange?.(map.getBearing()));
     if (p.locked) {
       // Živý režim: žádné posouvání ani zoom. Tažení prstem do strany otáčí mapou.
+      // Mapa stojí na hráči: posun vypnutý, zoom a otáčení dvěma prsty kolem středu.
       map.dragPan.disable();
-      map.scrollZoom.disable();
+      map.scrollZoom.enable({ around: 'center' });
+      map.touchZoomRotate.enable({ around: 'center' });
+      map.touchZoomRotate.enableRotation();
       map.boxZoom.disable();
       map.doubleClickZoom.disable();
       map.keyboard.disable();
       map.touchPitch.disable();
       map.dragRotate.disable();
       let lastX: number | null = null;
+      const down = new Set<number>();
       const canvas = map.getCanvasContainer();
       canvas.style.touchAction = 'none';
-      canvas.addEventListener('pointerdown', (e) => (lastX = e.clientX));
+      canvas.addEventListener('pointerdown', (e) => {
+        down.add(e.pointerId);
+        lastX = down.size === 1 ? e.clientX : null;
+      });
+      window.addEventListener('pointercancel', (e) => {
+        down.delete(e.pointerId);
+        lastX = null;
+      });
       window.addEventListener('pointermove', (e) => {
-        if (lastX == null) return;
+        if (lastX == null || down.size !== 1) return;
         const dx = e.clientX - lastX;
         lastX = e.clientX;
         if (latest.current.heading == null) map.setBearing(map.getBearing() - dx * 0.35);
       });
-      window.addEventListener('pointerup', () => (lastX = null));
+      window.addEventListener('pointerup', (e) => {
+        down.delete(e.pointerId);
+        lastX = null;
+      });
     } else {
       map.on('dragstart', stopFollow);
       map.on('rotatestart', stopFollow);
@@ -354,7 +371,7 @@ export default function GameMap(props: GameMapProps) {
     if (!map || !(props.follow || props.locked) || !props.position) return;
     map.easeTo({
       center: [props.position.lon, props.position.lat],
-      zoom: props.locked ? LOCK_ZOOM : map.getZoom() < FOLLOW_ZOOM - 1 ? FOLLOW_ZOOM : map.getZoom(),
+      zoom: props.locked ? map.getZoom() : map.getZoom() < FOLLOW_ZOOM - 1 ? FOLLOW_ZOOM : map.getZoom(),
       pitch: FOLLOW_PITCH,
       bearing: props.heading ?? map.getBearing(),
       duration: 700,

@@ -27,8 +27,11 @@ export default function MapScreen() {
     const bearing = app.compass.heading ?? mapBearing;
     return app.byDistance
       .filter((x) => x.d > 250)
-      .slice(0, 3)
-      .map((x) => ({ ...x, angle: ((bearingDeg(pos, x.spot) - bearing) * Math.PI) / 180 }));
+      .slice(0, 8)
+      .map((x) => ({ ...x, angle: ((bearingDeg(pos, x.spot) - bearing) * Math.PI) / 180 }))
+      // Šipky stejným směrem by se překrývaly: nech jen tu bližší.
+      .filter((x, i, all) => !all.slice(0, i).some((o) => Math.abs(Math.atan2(Math.sin(x.angle - o.angle), Math.cos(x.angle - o.angle))) < 0.45))
+      .slice(0, 3);
   }, [app.byDistance, mapBearing, app.compass.heading]);
 
   const nearest = app.byDistance?.[0] ?? null;
